@@ -28,15 +28,15 @@ export default function Footer() {
         <div className="container">
           <div className="footer-grid">
             <div>
-              <div className="brand-logo" style={{ marginBottom: "14px" }}>
-                <div className="brand-mark">G</div>
-                <div className="brand-wordmark">
-                  <span className="brand-title" style={{ color: "#fff" }}>
-                    Giga<span>Mart</span>
-                  </span>
-                  <span className="brand-sub">Bangladesh · BD</span>
-                </div>
-              </div>
+              <Link href="/" className="footer-logo-badge" aria-label="GigaMart BD Home">
+                <img
+                  src="/images/gigamart-logo.png"
+                  alt="GigaMart — Smart Shopping || Fast & Easy"
+                  className="footer-logo-img"
+                  width={175}
+                  height={64}
+                />
+              </Link>
               <p style={{ fontSize: "13.5px", lineHeight: 1.65, color: "#9ca3af", margin: "0 0 14px" }} className="bn">
                 GigaMart BD বাংলাদেশের বিশ্বস্ত অনলাইন সুপারশপ। প্রতিদিনের বাজার, খাঁটি মসলা,
                 ইলেকট্রনিক্স, হোম অ্যাপ্লায়েন্স এবং ফ্যাশন পণ্য এখন এক ঠিকানায় — দ্রুত হোম ডেলিভারি।

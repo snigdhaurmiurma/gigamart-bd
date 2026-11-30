@@ -126,13 +126,13 @@ export default function Header() {
                 <Menu size={22} />
               </button>
               <Link href="/" className="brand-logo" aria-label="GigaMart BD Home">
-                <div className="brand-mark">G</div>
-                <div className="brand-wordmark">
-                  <span className="brand-title">
-                    Giga<span>Mart</span>
-                  </span>
-                  <span className="brand-sub">Bangladesh · BD</span>
-                </div>
+                <img
+                  src="/images/gigamart-logo.png"
+                  alt="GigaMart — Smart Shopping || Fast & Easy"
+                  className="brand-logo-img"
+                  width={175}
+                  height={64}
+                />
               </Link>
             </div>
 
