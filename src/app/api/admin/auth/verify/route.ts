@@ -50,10 +50,14 @@ export async function POST(req: NextRequest) {
       integrations: getIntegrationStatus(),
     });
 
+    const isHttps =
+      req.nextUrl.protocol === "https:" ||
+      req.headers.get("x-forwarded-proto") === "https";
+
     response.cookies.set("gm_admin_session", sessionValue, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttps,
       path: "/",
       maxAge: 60 * 60 * 12, // 12 hours
     });
