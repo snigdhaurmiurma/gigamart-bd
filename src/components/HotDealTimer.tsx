@@ -2,13 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Flame } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import ProductCard from "./ProductCard";
 
 export default function HotDealTimer() {
   const { products } = useStore();
-  // Start with a realistic daily flash deal countdown (08h 42m 19s)
   const [secondsLeft, setSecondsLeft] = useState(8 * 3600 + 42 * 60 + 19);
 
   useEffect(() => {
@@ -22,56 +20,35 @@ export default function HotDealTimer() {
   const minutes = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, "0");
   const seconds = String(secondsLeft % 60).padStart(2, "0");
 
-  const hotDeals = products.filter((p) => p.isHotDeal).slice(0, 5);
+  const flashProducts = products.filter((p) => p.isHotDeal).slice(0, 6);
 
   return (
-    <section className="section-block" aria-label="Hot Deals">
+    <section className="daraz-section" aria-label="Flash Sale">
       <div className="container">
-        <div className="hot-deals-box">
-          <div className="hot-deals-header">
-            <div className="hot-deals-title-group">
-              <Flame size={24} />
-              <div>
-                <h2>Hot Deals — আজকের সেরা অফার</h2>
+        <h2 className="daraz-section-heading">Flash Sale</h2>
+
+        <div className="daraz-flash-card">
+          <div className="daraz-flash-top">
+            <div className="daraz-flash-left">
+              <span className="daraz-on-sale-text">On Sale Now</span>
+              <div className="daraz-countdown">
+                <span className="daraz-ending-label">Ending in</span>
+                <span className="daraz-cd-box">{hours}</span>
+                <span className="daraz-cd-colon">:</span>
+                <span className="daraz-cd-box">{minutes}</span>
+                <span className="daraz-cd-colon">:</span>
+                <span className="daraz-cd-box">{seconds}</span>
               </div>
             </div>
 
-            <div className="countdown-group">
-              <span className="countdown-label">Ends in:</span>
-              <div className="countdown-unit">
-                <strong>{hours}</strong>
-                <span>Hrs</span>
-              </div>
-              <span style={{ fontWeight: 800 }}>:</span>
-              <div className="countdown-unit">
-                <strong>{minutes}</strong>
-                <span>Min</span>
-              </div>
-              <span style={{ fontWeight: 800 }}>:</span>
-              <div className="countdown-unit">
-                <strong>{seconds}</strong>
-                <span>Sec</span>
-              </div>
-              <Link
-                href="/category/all?deals=1"
-                style={{
-                  marginLeft: "10px",
-                  background: "#fff",
-                  color: "#f44e20",
-                  padding: "7px 14px",
-                  borderRadius: "6px",
-                  fontWeight: 700,
-                  fontSize: "13px",
-                }}
-              >
-                View All Deals
-              </Link>
-            </div>
+            <Link href="/category/all?deals=1" className="daraz-shop-all-btn">
+              SHOP ALL PRODUCTS
+            </Link>
           </div>
 
-          <div className="hot-deals-grid-pad">
-            <div className="product-grid">
-              {hotDeals.map((product) => (
+          <div className="daraz-flash-body">
+            <div className="daraz-grid-6">
+              {flashProducts.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>

@@ -4,15 +4,13 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  MapPin,
-  Phone,
-  Mail,
   MessageCircle,
   Home,
   LayoutGrid,
   ShoppingCart,
   User,
   Truck,
+  ShieldCheck,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 
@@ -22,93 +20,115 @@ export default function Footer() {
 
   return (
     <>
-      {/* Footer V2 (#000000 with orange gradient top accent line) */}
-      <footer className="site-footer">
-        <div className="footer-accent-line" />
-        <div className="container">
-          <div className="footer-grid">
-            <div>
-              <Link href="/" className="footer-logo-link" aria-label="GigaMart BD Home">
-                <img
-                  src="/images/gigamart-logo-dark.png"
-                  alt="GigaMart — Smart Shopping || Fast & Easy"
-                  className="footer-logo-img"
-                  width={175}
-                  height={64}
-                />
-              </Link>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.65, color: "#9ca3af", margin: "0 0 14px" }} className="bn">
-                GigaMart BD বাংলাদেশের বিশ্বস্ত অনলাইন সুপারশপ। প্রতিদিনের বাজার, খাঁটি মসলা,
-                ইলেকট্রনিক্স, হোম অ্যাপ্লায়েন্স এবং ফ্যাশন পণ্য এখন এক ঠিকানায় — দ্রুত হোম ডেলিভারি।
-              </p>
-              <div className="payment-pills">
-                <span className="payment-pill">Cash on Delivery</span>
-                <span className="payment-pill" style={{ color: "#f472b6" }}>bKash</span>
-                <span className="payment-pill" style={{ color: "#fb923c" }}>Nagad</span>
-                <span className="payment-pill">SSLCommerz</span>
+      {/* Authentic Daraz-Style Multi-Tier Footer */}
+      <footer className="daraz-footer">
+        {/* Tier 1: Light Gray Links & App Column (#f4f4f6) */}
+        <div className="daraz-footer-upper">
+          <div className="container">
+            <div className="daraz-footer-grid">
+              <div>
+                <h3 className="daraz-footer-heading">Customer Care</h3>
+                <ul className="daraz-footer-links">
+                  <li><Link href="/contact">Help Center</Link></li>
+                  <li><Link href="/order-track">Track Your Order</Link></li>
+                  <li><Link href="/page/delivery-policy">Shipping &amp; Delivery</Link></li>
+                  <li><Link href="/page/return-policy">Returns &amp; Refunds</Link></li>
+                  <li><Link href="/page/faq">How to Buy &amp; FAQ</Link></li>
+                  <li><Link href="/contact">Contact Us</Link></li>
+                </ul>
               </div>
-            </div>
 
-            <div>
-              <h3 className="footer-heading">Quick Categories</h3>
-              <ul className="footer-links">
-                <li><Link href="/category/grocery-cooking">Grocery & Cooking</Link></li>
-                <li><Link href="/category/spices-masala">Spices & Masala</Link></li>
-                <li><Link href="/category/snacks-beverages">Snacks & Beverages</Link></li>
-                <li><Link href="/category/home-appliances">Walton Appliances</Link></li>
-                <li><Link href="/category/computers-tech">Gigabyte PC & Gaming</Link></li>
-                <li><Link href="/category/footwear-fashion">Bata Footwear</Link></li>
-              </ul>
-            </div>
+              <div>
+                <h3 className="daraz-footer-heading">GigaMart BD</h3>
+                <ul className="daraz-footer-links">
+                  <li><Link href="/page/about-us">About GigaMart</Link></li>
+                  <li><Link href="/category/all">GigaMart Mall</Link></li>
+                  <li><Link href="/category/all?deals=1">Flash Sale Deals</Link></li>
+                  <li><Link href="/page/terms-conditions">Terms &amp; Conditions</Link></li>
+                  <li><Link href="/page/privacy-policy">Privacy Policy</Link></li>
+                  <li><Link href="/admin">Seller / Admin Portal</Link></li>
+                </ul>
+              </div>
 
-            <div>
-              <h3 className="footer-heading">Customer Care</h3>
-              <ul className="footer-links">
-                <li><Link href="/order-track">Track Your Order</Link></li>
-                <li><Link href="/page/about-us">About GigaMart BD</Link></li>
-                <li><Link href="/page/delivery-policy">Shipping & Delivery</Link></li>
-                <li><Link href="/page/return-policy">Return & Refund Policy</Link></li>
-                <li><Link href="/page/privacy-policy">Privacy Policy</Link></li>
-                <li><Link href="/page/terms-conditions">Terms & Conditions</Link></li>
-                <li><Link href="/page/faq">FAQ</Link></li>
-              </ul>
-            </div>
+              <div>
+                <h3 className="daraz-footer-heading">Top Categories</h3>
+                <ul className="daraz-footer-links">
+                  <li><Link href="/category/grocery-cooking">Grocery &amp; Cooking</Link></li>
+                  <li><Link href="/category/spices-masala">Spices &amp; Masala</Link></li>
+                  <li><Link href="/category/smartphones-gadgets">Smartphones &amp; Gadgets</Link></li>
+                  <li><Link href="/category/computers-tech">Gigabyte PC &amp; Gaming</Link></li>
+                  <li><Link href="/category/home-appliances">Walton Appliances</Link></li>
+                  <li><Link href="/category/footwear-fashion">Bata Footwear</Link></li>
+                </ul>
+              </div>
 
-            <div>
-              <h3 className="footer-heading">Contact Dhaka HQ</h3>
-              <ul className="footer-links">
-                <li style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
-                  <MapPin size={16} color="#f44e20" style={{ flexShrink: 0, marginTop: "3px" }} />
-                  <span>House 24, Road 11, Banani, Dhaka-1213, Bangladesh</span>
-                </li>
-                <li style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                  <Phone size={16} color="#f44e20" style={{ flexShrink: 0 }} />
-                  <a href="tel:+8809612444262">+880 9612-444262</a>
-                </li>
-                <li style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                  <Mail size={16} color="#f44e20" style={{ flexShrink: 0 }} />
-                  <a href="mailto:support@gigamartbd.com">support@gigamartbd.com</a>
-                </li>
-              </ul>
-              <div style={{ marginTop: "16px", display: "flex", gap: "10px" }}>
-                <Link href="/contact" className="btn-primary" style={{ padding: "8px 14px", fontSize: "12.5px" }}>
-                  Contact Support
+              <div>
+                <Link href="/" style={{ display: "inline-block", marginBottom: "10px" }}>
+                  <img
+                    src="/images/gigamart-logo.png"
+                    alt="GigaMart — Smart Shopping || Fast & Easy"
+                    style={{ height: "42px", width: "auto" }}
+                  />
                 </Link>
-                <Link href="/admin" className="btn-green" style={{ padding: "8px 14px", fontSize: "12.5px" }}>
-                  Admin Portal
-                </Link>
+                <div style={{ fontSize: "13px", fontWeight: 700, color: "#f85606", marginBottom: "4px" }}>
+                  Happy Shopping · Bangladesh
+                </div>
+                <p style={{ fontSize: "12px", color: "#4b5563", margin: "0 0 10px", lineHeight: 1.55 }}>
+                  House 24, Road 11, Banani, Dhaka-1213
+                  <br />
+                  Hotline: <strong>+880 9612-444262</strong>
+                  <br />
+                  Email: support@gigamartbd.com
+                </p>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  <Link href="/checkout" className="btn-primary" style={{ fontSize: "11.5px", padding: "6px 12px" }}>
+                    Shop Now
+                  </Link>
+                  <Link href="/order-track" className="btn-outline" style={{ fontSize: "11.5px", padding: "6px 12px" }}>
+                    Track Order
+                  </Link>
+                </div>
               </div>
             </div>
           </div>
+        </div>
 
-          <div className="footer-bottom">
+        {/* Tier 2: Pure White Payment Methods & Verified Bar */}
+        <div className="daraz-footer-payments">
+          <div className="container daraz-footer-pay-inner">
+            <div>
+              <div className="daraz-footer-subhead">Payment Methods</div>
+              <div className="daraz-pay-badges">
+                <span className="daraz-pay-chip" style={{ color: "#111827" }}>Cash on Delivery</span>
+                <span className="daraz-pay-chip" style={{ color: "#e2136e", borderColor: "#fbcfe8" }}>bKash</span>
+                <span className="daraz-pay-chip" style={{ color: "#ed1c24", borderColor: "#fecaca" }}>Nagad</span>
+                <span className="daraz-pay-chip" style={{ color: "#8c3494", borderColor: "#e9d5ff" }}>Rocket</span>
+                <span className="daraz-pay-chip" style={{ color: "#1a1f71", borderColor: "#bfdbfe" }}>VISA</span>
+                <span className="daraz-pay-chip" style={{ color: "#eb001b", borderColor: "#fed7aa" }}>Mastercard</span>
+                <span className="daraz-pay-chip" style={{ color: "#0e7a40", borderColor: "#bbf7d0" }}>SSLCommerz</span>
+              </div>
+            </div>
+
+            <div>
+              <div className="daraz-footer-subhead">Verified &amp; Secured By</div>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 700, color: "#0e7a40" }}>
+                <ShieldCheck size={18} />
+                <span>PCI-DSS 256-Bit SSL · 64-District Express Delivery</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Tier 3: Clean Bottom Copyright Bar */}
+        <div className="daraz-footer-bottom">
+          <div className="container daraz-footer-bottom-inner">
             <span>© {new Date().getFullYear()} GigaMart BD. All Rights Reserved.</span>
             <span>Dhaka ৳70 · Sub-Dhaka ৳100 · Outside Dhaka ৳130</span>
           </div>
         </div>
       </footer>
 
-      {/* Desktop WhatsApp FAB */}
+      {/* Desktop WhatsApp Support FAB */}
       <a
         href="https://wa.me/8801711000000?text=Hello%20GigaMart%20BD%2C%20I%20would%20like%20to%20order."
         target="_blank"
@@ -116,18 +136,18 @@ export default function Footer() {
         className="whatsapp-fab"
         aria-label="Chat with GigaMart BD on WhatsApp"
       >
-        <MessageCircle size={20} />
-        <span>WhatsApp Support</span>
+        <MessageCircle size={19} />
+        <span>WhatsApp Help</span>
       </a>
 
-      {/* Mobile Bottom Navigation with Floating Center Home Button */}
+      {/* Mobile Bottom Navigation */}
       <nav className="mobile-bottom-nav" aria-label="Mobile quick navigation">
         <button
           type="button"
           className="mobile-nav-item"
           onClick={() => setMobileDrawerOpen(true)}
         >
-          <LayoutGrid size={20} />
+          <LayoutGrid size={19} />
           <span>Categories</span>
         </button>
 
@@ -135,33 +155,33 @@ export default function Footer() {
           href="/order-track"
           className={`mobile-nav-item ${pathname === "/order-track" ? "active" : ""}`}
         >
-          <Truck size={20} />
+          <Truck size={19} />
           <span>Track</span>
         </Link>
 
         <Link href="/" className="mobile-home-fab" aria-label="Home">
-          <Home size={24} />
+          <Home size={22} />
         </Link>
 
         <Link
-          href="/checkout"
-          className={`mobile-nav-item ${pathname === "/checkout" ? "active" : ""}`}
+          href="/cart"
+          className={`mobile-nav-item ${pathname === "/cart" ? "active" : ""}`}
           style={{ position: "relative" }}
         >
           <span style={{ position: "relative", display: "inline-flex" }}>
-            <ShoppingCart size={20} />
+            <ShoppingCart size={19} />
             {cartCount > 0 && (
               <span
                 style={{
                   position: "absolute",
-                  top: "-6px",
+                  top: "-5px",
                   right: "-8px",
-                  background: "#f44e20",
+                  background: "#f85606",
                   color: "#fff",
                   borderRadius: "999px",
-                  fontSize: "10px",
-                  minWidth: "16px",
-                  height: "16px",
+                  fontSize: "9.5px",
+                  minWidth: "15px",
+                  height: "15px",
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -179,7 +199,7 @@ export default function Footer() {
           href="/login"
           className={`mobile-nav-item ${pathname === "/login" ? "active" : ""}`}
         >
-          <User size={20} />
+          <User size={19} />
           <span>Account</span>
         </Link>
       </nav>

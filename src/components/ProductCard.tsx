@@ -20,14 +20,8 @@ export default function ProductCard({ product }: { product: Product }) {
   };
 
   return (
-    <article className="product-card">
-      <div className="product-img-box">
-        {product.discountPercent > 0 && (
-          <span className="discount-badge">-{product.discountPercent}%</span>
-        )}
-        <span className="brand-pill">{product.brand}</span>
-
-        {/* Daraz / Alibaba Style Quick Micro-Action Buttons */}
+    <article className="daraz-card">
+      <div className="daraz-card-img-wrap">
         <div className="card-quick-tools">
           <button
             type="button"
@@ -36,7 +30,7 @@ export default function ProductCard({ product }: { product: Product }) {
             title={wishlisted ? "Saved in Wishlist" : "Save to Wishlist"}
             onClick={() => toggleWishlist(product.id)}
           >
-            <Heart size={13} fill={wishlisted ? "currentColor" : "none"} />
+            <Heart size={12} fill={wishlisted ? "currentColor" : "none"} />
           </button>
           <button
             type="button"
@@ -45,55 +39,70 @@ export default function ProductCard({ product }: { product: Product }) {
             title="Quick View"
             onClick={() => setQuickViewProduct(product)}
           >
-            <Eye size={13} />
+            <Eye size={12} />
           </button>
         </div>
 
-        <Link href={`/product/${product.slug}`} style={{ display: "block", width: "100%", height: "100%" }}>
+        <Link
+          href={`/product/${product.slug}`}
+          style={{ display: "block", width: "100%", height: "100%" }}
+        >
           <img src={product.image} alt={product.title} loading="lazy" />
         </Link>
       </div>
 
-      <div className="product-body">
-        <Link href={`/product/${product.slug}`} className="product-title">
+      <div className="daraz-card-body">
+        <Link href={`/product/${product.slug}`} className="daraz-card-title">
           {product.title}
         </Link>
-        <div className="product-bn-title bn">{product.bnTitle}</div>
 
-        <div className="product-rating-row">
-          <Star size={12} fill="#f59e0b" color="#f59e0b" />
-          <strong style={{ color: "#111827", fontSize: "11.5px" }}>
-            {product.rating.toFixed(1)}
-          </strong>
-          <span>({product.reviews})</span>
-        </div>
-
-        <div className="product-price-row">
-          <span className="price-now">{formatBDT(product.price)}</span>
-          {product.oldPrice > product.price && (
-            <span className="price-old">{formatBDT(product.oldPrice)}</span>
+        {/* Exact Daraz 2-Line Price Layout: Big #f85606 price + inline strikethrough & -XX% */}
+        <div className="daraz-price-main">{formatBDT(product.price)}</div>
+        <div className="daraz-price-sub">
+          {product.oldPrice > product.price ? (
+            <>
+              <span className="daraz-price-old">{formatBDT(product.oldPrice)}</span>
+              <span className="daraz-discount-inline">-{product.discountPercent}%</span>
+            </>
+          ) : (
+            <span style={{ visibility: "hidden" }}>0</span>
           )}
         </div>
 
-        <div className="product-card-actions">
+        {/* Daraz Star Rating Row */}
+        <div className="daraz-rating-row">
+          <span className="daraz-stars">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Star
+                key={i}
+                size={10}
+                fill={i < Math.round(product.rating) ? "#faca51" : "#e5e7eb"}
+                color={i < Math.round(product.rating) ? "#faca51" : "#e5e7eb"}
+              />
+            ))}
+          </span>
+          <span className="daraz-review-cnt">({product.reviews})</span>
+        </div>
+
+        {/* Compact Workable Buy / Add Cart Action Strip */}
+        <div className="daraz-card-actions">
           <button
             type="button"
-            className="btn-order-now bn"
+            className="daraz-buy-btn bn"
             disabled={outOfStock}
-            style={outOfStock ? { background: "#9ca3af", cursor: "not-allowed" } : undefined}
             onClick={handleOrderNow}
           >
             {outOfStock ? "স্টক আউট" : "অর্ডার করুন"}
           </button>
           <button
             type="button"
-            className="btn-add-icon"
+            className="daraz-cart-btn"
             disabled={outOfStock}
             aria-label={`Add ${product.title} to cart`}
             title="Add to Cart"
             onClick={() => addToCart(product, product.variants[0], 1)}
           >
-            <ShoppingCart size={15} />
+            <ShoppingCart size={14} />
           </button>
         </div>
       </div>
