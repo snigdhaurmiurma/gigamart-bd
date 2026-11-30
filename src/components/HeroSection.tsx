@@ -9,8 +9,31 @@ import {
   ShieldCheck,
   RotateCcw,
   CreditCard,
+  ShoppingBasket,
+  Flame,
+  Coffee,
+  Sparkles,
+  Smartphone,
+  Monitor,
+  Refrigerator,
+  Footprints,
+  Leaf,
+  Baby,
 } from "lucide-react";
 import { CATEGORIES, HERO_SLIDES } from "@/data/catalog";
+
+const CATEGORY_ICONS: Record<string, React.ReactNode> = {
+  ShoppingBasket: <ShoppingBasket size={20} />,
+  Flame: <Flame size={20} />,
+  Coffee: <Coffee size={20} />,
+  Sparkles: <Sparkles size={20} />,
+  Smartphone: <Smartphone size={20} />,
+  Monitor: <Monitor size={20} />,
+  Refrigerator: <Refrigerator size={20} />,
+  Footprints: <Footprints size={20} />,
+  Leaf: <Leaf size={20} />,
+  Baby: <Baby size={20} />,
+};
 
 export default function HeroSection() {
   const [activeSlide, setActiveSlide] = useState(0);
@@ -28,7 +51,7 @@ export default function HeroSection() {
     <section className="hero-section">
       <div className="container">
         <div className="hero-grid">
-          {/* Desktop Left Category Sidebar with Hover Subcategory Flyouts */}
+          {/* Desktop Left Category Sidebar (240px aligned directly under ALL CATEGORIES) */}
           <aside className="category-sidebar" aria-label="Product categories">
             {CATEGORIES.map((cat) => (
               <div key={cat.slug} className="cat-sidebar-item">
@@ -37,7 +60,7 @@ export default function HeroSection() {
                     <span className="cat-dot" style={{ background: cat.accentColor }} />
                     <span>{cat.name}</span>
                   </span>
-                  <ChevronRight size={14} color="#9ca3af" />
+                  <ChevronRight size={13} color="#9ca3af" />
                 </Link>
 
                 {/* Hover Subcategory Flyout */}
@@ -49,17 +72,17 @@ export default function HeroSection() {
                       <li key={sub}>
                         <Link href={`/category/${cat.slug}?sub=${encodeURIComponent(sub)}`}>
                           <span>{sub}</span>
-                          <ChevronRight size={13} />
+                          <ChevronRight size={12} />
                         </Link>
                       </li>
                     ))}
                   </ul>
-                  <div style={{ marginTop: "12px", paddingTop: "10px", borderTop: "1px solid #f3f4f6" }}>
+                  <div style={{ marginTop: "10px", paddingTop: "8px", borderTop: "1px solid #f3f4f6" }}>
                     <Link
                       href={`/category/${cat.slug}`}
-                      style={{ fontSize: "12.5px", fontWeight: 700, color: "#f44e20" }}
+                      style={{ fontSize: "12px", fontWeight: 700, color: "#f44e20" }}
                     >
-                      Explore all in {cat.name} →
+                      View all {cat.name} →
                     </Link>
                   </div>
                 </div>
@@ -67,7 +90,7 @@ export default function HeroSection() {
             ))}
           </aside>
 
-          {/* Right: 3 Studio Hero Banners + Trust Strip */}
+          {/* Right: Compact Universal E-Commerce Hero Banner + Trust Strip */}
           <div className="hero-carousel-wrap">
             <div className="hero-banner">
               <img
@@ -93,12 +116,8 @@ export default function HeroSection() {
                   <Link href={current.ctaHref} className="btn-primary bn">
                     {current.ctaText} →
                   </Link>
-                  <Link
-                    href="/category/all"
-                    className="btn-green"
-                    style={{ fontSize: "13.5px" }}
-                  >
-                    Browse All 33+ Items
+                  <Link href="/category/all" className="btn-green">
+                    All Products (50+)
                   </Link>
                 </div>
               </div>
@@ -111,7 +130,7 @@ export default function HeroSection() {
                   setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
                 }
               >
-                <ChevronLeft size={20} />
+                <ChevronLeft size={18} />
               </button>
               <button
                 type="button"
@@ -119,7 +138,7 @@ export default function HeroSection() {
                 aria-label="Next banner"
                 onClick={() => setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length)}
               >
-                <ChevronRight size={20} />
+                <ChevronRight size={18} />
               </button>
 
               <div className="hero-dots" role="tablist" aria-label="Hero slides">
@@ -135,46 +154,61 @@ export default function HeroSection() {
               </div>
             </div>
 
-            {/* 4 Trust Badges */}
+            {/* Compact 4-Column Trust Feature Strip */}
             <div className="trust-strip">
               <div className="trust-card">
                 <div className="trust-icon">
-                  <Truck size={19} />
+                  <Truck size={16} />
                 </div>
                 <div>
-                  <div className="trust-title">Express BD Delivery</div>
+                  <div className="trust-title">Fast BD Delivery</div>
                   <div className="trust-sub">Dhaka ৳70 · 64 Districts</div>
                 </div>
               </div>
               <div className="trust-card">
                 <div className="trust-icon" style={{ background: "#eaf7f0", color: "#0e7a40" }}>
-                  <ShieldCheck size={19} />
+                  <ShieldCheck size={16} />
                 </div>
                 <div>
-                  <div className="trust-title">100% Authentic Brands</div>
+                  <div className="trust-title">100% Authentic</div>
                   <div className="trust-sub">Official Brand Warranty</div>
                 </div>
               </div>
               <div className="trust-card">
                 <div className="trust-icon">
-                  <CreditCard size={19} />
+                  <CreditCard size={16} />
                 </div>
                 <div>
                   <div className="trust-title">COD, bKash & Nagad</div>
-                  <div className="trust-sub">Safe & Easy Payments</div>
+                  <div className="trust-sub">Secure Payment Options</div>
                 </div>
               </div>
               <div className="trust-card">
                 <div className="trust-icon" style={{ background: "#eaf7f0", color: "#0e7a40" }}>
-                  <RotateCcw size={19} />
+                  <RotateCcw size={16} />
                 </div>
                 <div>
                   <div className="trust-title">7-Day Easy Return</div>
-                  <div className="trust-sub">Hassle-Free Replacement</div>
+                  <div className="trust-sub">Hassle-Free Support</div>
                 </div>
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Universal Quick Category Icon Strip (10 Categories) */}
+        <div className="quick-cats-strip" aria-label="Shop by category">
+          {CATEGORIES.map((cat) => (
+            <Link key={cat.slug} href={`/category/${cat.slug}`} className="quick-cat-tile">
+              <span
+                className="quick-cat-icon"
+                style={{ color: cat.accentColor, background: `${cat.accentColor}14` }}
+              >
+                {CATEGORY_ICONS[cat.icon] || <ShoppingBasket size={20} />}
+              </span>
+              <span className="quick-cat-name">{cat.name}</span>
+            </Link>
+          ))}
         </div>
       </div>
     </section>

@@ -102,7 +102,7 @@ export default function HomePage() {
                 </div>
 
                 <div className="product-grid">
-                  {catProducts.slice(0, 4).map((product) => (
+                  {catProducts.slice(0, 5).map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))}
                 </div>

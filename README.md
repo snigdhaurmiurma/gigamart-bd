@@ -6,7 +6,7 @@ A complete, production-ready Bangladeshi e-commerce storefront built with **Next
 
 - **Theme & Layout**: `#f44e20` orange-red brand navigation & CTAs, `#0e7a40` green `ALL CATEGORIES` menu, `#000000` Footer V2 with orange gradient accent line, `Poppins` + `Hind Siliguri` Bangla-English typography, desktop WhatsApp FAB, and mobile bottom navigation with floating center Home button.
 - **Sticky Header & Live Search**: Instant search dropdown with thumbnails and Taka (`৳`) prices, Track Order link, hover/click Mini-Cart (`সর্বমোট` + `অর্ডার করুন`), and mobile slide-out category drawer.
-- **Hero, Hot Deals & 10 Category Showcases**: Left desktop category sidebar with hover subcategory flyouts, 3 studio promo banners, live countdown Hot Deal timer, 10 category product rows with 33 studio product visuals, and 12 Bangladeshi brands (*Ruchi, ACI Pure, Radhuni, Bata, Symphony, Pran, Meril, Gigabyte, Walton, Teer, Jiver Sadh, Akij Essential*).
+- **Hero, Hot Deals & 10 Category Showcases**: Left desktop category sidebar with hover subcategory flyouts, 3 studio promo banners, 10-category quick icon strip, live countdown Hot Deal timer, 10 full 5-column category product rows with 50 studio product visuals, and 12 Bangladeshi brands (*Ruchi, ACI Pure, Radhuni, Bata, Symphony, Pran, Meril, Gigabyte, Walton, Teer, Jiver Sadh, Akij Essential*).
 - **Complete Shopping Flow**:
   - Category & Search Catalog (`/category/[slug]`) with brand, subcategory, price range, and sort filters.
   - Product Detail (`/product/[slug]`) with variant selector, quantity stepper, `অর্ডার করুন`, specs table, and related products.

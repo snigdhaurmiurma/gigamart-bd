@@ -62,7 +62,7 @@ const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
   CART: "gigamart_bd_cart_v1",
-  PRODUCTS: "gigamart_bd_products_v1",
+  PRODUCTS: "gigamart_bd_products_v2",
   ORDERS: "gigamart_bd_orders_v1",
   USER: "gigamart_bd_user_v1",
 };

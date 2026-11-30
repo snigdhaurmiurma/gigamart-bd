@@ -22,7 +22,7 @@ export default function HotDealTimer() {
   const minutes = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, "0");
   const seconds = String(secondsLeft % 60).padStart(2, "0");
 
-  const hotDeals = products.filter((p) => p.isHotDeal).slice(0, 8);
+  const hotDeals = products.filter((p) => p.isHotDeal).slice(0, 5);
 
   return (
     <section className="section-block" aria-label="Hot Deals">
