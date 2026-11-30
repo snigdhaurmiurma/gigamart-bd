@@ -71,18 +71,18 @@ img {
   padding: 0 12px;
 }
 
-/* ==================== DARAZ ICONIC FULL-ORANGE HEADER (#f85606) ==================== */
+/* ==================== DARAZ-STYLE HEADER WITH BIG ORIGINAL LOGO ==================== */
 .daraz-header {
   position: sticky;
   top: 0;
   z-index: 95;
-  background: var(--brand-orange);
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  background: #ffffff;
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
 .daraz-top-bar {
-  background: rgba(0, 0, 0, 0.06);
+  background: var(--brand-orange);
 }
 
 .daraz-top-bar-inner {
@@ -90,11 +90,11 @@ img {
   align-items: center;
   justify-content: flex-end;
   gap: 20px;
-  min-height: 26px;
+  min-height: 28px;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.03em;
-  color: rgba(255, 255, 255, 0.94);
+  color: rgba(255, 255, 255, 0.96);
   flex-wrap: wrap;
 }
 
@@ -105,28 +105,28 @@ img {
 
 .daraz-main-bar {
   display: grid;
-  grid-template-columns: 185px 1fr auto;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 20px;
-  padding: 11px 0 13px;
+  gap: 22px;
+  padding: 10px 0;
 }
 
 .header-brand-wrap {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .daraz-mobile-menu-btn {
   display: none;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -136,33 +136,35 @@ img {
 }
 
 .daraz-logo-img {
-  height: 40px;
+  height: 56px;
   width: auto;
   object-fit: contain;
   display: block;
 }
 
-/* Daraz Signature White Search Bar with Peach Icon Button */
+/* Daraz Wide Search Bar with Vibrant Orange Search Button */
 .daraz-search-wrap {
   position: relative;
   width: 100%;
   max-width: 688px;
+  justify-self: center;
 }
 
 .daraz-search-form {
   display: flex;
   width: 100%;
   height: 44px;
-  background: #ffffff;
-  border-radius: 3px;
+  background: #f5f5f5;
+  border: 2px solid var(--brand-orange);
+  border-radius: 4px;
   overflow: hidden;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
 }
 
 .daraz-search-input {
   flex: 1;
   border: none;
   outline: none;
+  background: #ffffff;
   padding: 0 16px;
   font-size: 13.5px;
   color: var(--ink);
@@ -174,9 +176,9 @@ img {
 }
 
 .daraz-search-btn {
-  width: 48px;
-  background: var(--brand-peach);
-  color: var(--brand-orange);
+  width: 52px;
+  background: var(--brand-orange);
+  color: #ffffff;
   border: none;
   display: inline-flex;
   align-items: center;
@@ -186,7 +188,7 @@ img {
 }
 
 .daraz-search-btn:hover {
-  background: #ffd3bd;
+  background: var(--brand-orange-dark);
 }
 
 .search-dropdown {
@@ -257,7 +259,7 @@ img {
 .daraz-right-icons {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
 }
 
 .daraz-icon-btn {
@@ -265,18 +267,19 @@ img {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   border: none;
   background: transparent;
-  color: #ffffff;
+  color: var(--ink);
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .daraz-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--brand-orange-soft);
+  color: var(--brand-orange);
 }
 
 .daraz-badge {
@@ -287,14 +290,14 @@ img {
   height: 18px;
   padding: 0 4px;
   border-radius: 999px;
-  background: #ffffff;
-  color: var(--brand-orange);
+  background: var(--brand-orange);
+  color: #ffffff;
   font-size: 10.5px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  border: 1.5px solid #ffffff;
 }
 
 /* Mini-Cart Popover */
@@ -2310,7 +2313,7 @@ img {
     display: none;
   }
   .daraz-logo-img {
-    height: 32px;
+    height: 44px;
   }
   .daraz-channels-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));

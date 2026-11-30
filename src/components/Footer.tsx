@@ -67,7 +67,7 @@ export default function Footer() {
                   <img
                     src="/images/gigamart-logo.png"
                     alt="GigaMart — Smart Shopping || Fast & Easy"
-                    style={{ height: "42px", width: "auto" }}
+                    style={{ height: "56px", width: "auto" }}
                   />
                 </Link>
                 <div style={{ fontSize: "13px", fontWeight: 700, color: "#f85606", marginBottom: "4px" }}>

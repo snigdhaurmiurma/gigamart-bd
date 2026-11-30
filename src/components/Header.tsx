@@ -109,7 +109,7 @@ export default function Header() {
               </button>
               <Link href="/" className="brand-logo" aria-label="GigaMart BD Home">
                 <img
-                  src="/images/gigamart-logo-white.png"
+                  src="/images/gigamart-logo.png"
                   alt="GigaMart — Smart Shopping || Fast & Easy"
                   className="daraz-logo-img"
                   width={175}
