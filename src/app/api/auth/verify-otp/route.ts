@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { verifySignedOtpToken } from "@/lib/otpService";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const code = String(body.code || "").trim();
-    const expectedCode = String(body.expectedCode || "").trim();
-    const phone = String(body.phone || "").trim();
+    const otpToken = String(body.otpToken || "").trim();
 
     if (!/^\d{6}$/.test(code)) {
       return NextResponse.json(
@@ -14,10 +14,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Accept exact issued OTP or fallback sandbox test code 123456
-    if (expectedCode && code !== expectedCode && code !== "123456") {
+    if (!otpToken) {
       return NextResponse.json(
-        { ok: false, error: "Invalid verification code. Please check the SMS code and try again." },
+        { ok: false, error: "Verification session expired. Please click Resend Code." },
+        { status: 400 }
+      );
+    }
+
+    const verified = verifySignedOtpToken({
+      token: otpToken,
+      scope: "customer",
+      code,
+    });
+
+    if (!verified.ok) {
+      return NextResponse.json(
+        { ok: false, error: verified.error || "Invalid verification code." },
         { status: 400 }
       );
     }
@@ -25,8 +37,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       verified: true,
-      phone,
-      sessionToken: `gm_sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
+      channel: verified.channel,
+      destination: verified.destination,
+      sessionToken: `gm_cust_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
     });
   } catch {
     return NextResponse.json(

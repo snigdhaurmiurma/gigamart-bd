@@ -15,6 +15,8 @@ import {
   Loader2,
   User,
   MessageSquare,
+  Send,
+  KeyRound,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 
@@ -23,6 +25,8 @@ interface AuthExperienceProps {
   compact?: boolean;
   onSuccess?: () => void;
 }
+
+type OtpChannel = "phone" | "email";
 
 function getPasswordStrength(pw: string): { label: string; score: number; color: string } {
   if (!pw) return { label: "", score: 0, color: "#e5e7eb" };
@@ -38,7 +42,7 @@ function getPasswordStrength(pw: string): { label: string; score: number; color:
   return { label: "Strong", score: 100, color: "#0e7a40" };
 }
 
-function OtpSixBoxInput({
+export function OtpSixBoxInput({
   value,
   onChange,
   disabled,
@@ -110,13 +114,14 @@ export default function AuthExperience({
     loginUser,
     registerAccount,
     authenticateWithPassword,
-    authenticateWithPhoneOtp,
+    authenticateWithOtp,
     resetAccountPassword,
     showToast,
   } = useStore();
 
   const [mode, setMode] = useState<"login" | "signup" | "forgot">(initialMode);
   const [loginMethod, setLoginMethod] = useState<"password" | "otp">("password");
+  const [otpChannel, setOtpChannel] = useState<OtpChannel>("phone");
 
   // Shared UI states
   const [error, setError] = useState<string | null>(null);
@@ -128,17 +133,21 @@ export default function AuthExperience({
   const [loginPassword, setLoginPassword] = useState("");
   const [showLoginPw, setShowLoginPw] = useState(false);
 
-  // OTP state (used by Login OTP, Signup Phone Verify, and Forgot Password)
+  // OTP state (works for both Phone SMS and Email Inbox)
   const [otpPhone, setOtpPhone] = useState("");
+  const [otpEmail, setOtpEmail] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
-  const [expectedOtp, setExpectedOtp] = useState("");
+  const [otpToken, setOtpToken] = useState("");
+  const [demoOtp, setDemoOtp] = useState<string | null>(null);
+  const [deliveryMode, setDeliveryMode] = useState<"live" | "sandbox">("sandbox");
+  const [deliveryProvider, setDeliveryProvider] = useState("");
+  const [maskedDest, setMaskedDest] = useState("");
   const [otpCountdown, setOtpCountdown] = useState(0);
-  const [phoneVerified, setPhoneVerified] = useState(false);
+  const [destVerified, setDestVerified] = useState(false);
 
   // Sign Up fields
   const [signupName, setSignupName] = useState("");
-  const [signupEmail, setSignupEmail] = useState("");
   const [signupPassword, setSignupPassword] = useState("");
   const [showSignupPw, setShowSignupPw] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(true);
@@ -154,19 +163,28 @@ export default function AuthExperience({
     return () => clearInterval(t);
   }, [otpCountdown]);
 
-  const resetTransientState = () => {
+  const resetOtpState = () => {
     setError(null);
     setOtpSent(false);
     setOtpCode("");
-    setExpectedOtp("");
+    setOtpToken("");
+    setDemoOtp(null);
     setOtpCountdown(0);
-    setPhoneVerified(false);
+    setDestVerified(false);
+    setMaskedDest("");
   };
 
   const switchMode = (next: "login" | "signup" | "forgot") => {
     setMode(next);
-    resetTransientState();
+    resetOtpState();
   };
+
+  const switchChannel = (ch: OtpChannel) => {
+    setOtpChannel(ch);
+    resetOtpState();
+  };
+
+  const currentOtpDestination = otpChannel === "phone" ? otpPhone : otpEmail;
 
   const handleSendOtp = async () => {
     setError(null);
@@ -175,17 +193,24 @@ export default function AuthExperience({
       const res = await fetch("/api/auth/send-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: otpPhone }),
+        body: JSON.stringify({
+          channel: otpChannel,
+          destination: currentOtpDestination,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error || "Invalid mobile number.");
+        setError(data.error || "Unable to send OTP.");
       } else {
         setOtpSent(true);
-        setExpectedOtp(data.demoOtp);
-        setOtpCountdown(data.expiresIn || 60);
+        setOtpToken(data.otpToken || "");
+        setDemoOtp(data.demoOtp || null);
+        setDeliveryMode(data.deliveryMode || "sandbox");
+        setDeliveryProvider(data.provider || "");
+        setMaskedDest(data.maskedDestination || currentOtpDestination);
+        setOtpCountdown(data.resendAfter || 60);
         setOtpCode("");
-        showToast(`SMS Code sent to ${data.maskedPhone}`);
+        showToast(data.message || `OTP sent to ${data.maskedDestination}`);
       }
     } catch {
       setError("Network issue while sending OTP. Please try again.");
@@ -202,17 +227,16 @@ export default function AuthExperience({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          phone: otpPhone,
+          otpToken,
           code: otpCode,
-          expectedCode: expectedOtp,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error || "Invalid OTP code.");
+        setError(data.error || "Invalid verification code.");
         return false;
       }
-      setPhoneVerified(true);
+      setDestVerified(true);
       return true;
     } catch {
       setError("Unable to verify OTP. Please try again.");
@@ -230,7 +254,7 @@ export default function AuthExperience({
       return;
     }
     setBusy(true);
-    await new Promise((r) => setTimeout(r, 320));
+    await new Promise((r) => setTimeout(r, 300));
     const result = authenticateWithPassword(identifier, loginPassword);
     setBusy(false);
     if (!result.ok) {
@@ -248,7 +272,7 @@ export default function AuthExperience({
     }
     const ok = await handleVerifyOtp();
     if (!ok) return;
-    authenticateWithPhoneOtp(otpPhone);
+    authenticateWithOtp(otpChannel, currentOtpDestination);
     onSuccess?.();
   };
 
@@ -263,18 +287,24 @@ export default function AuthExperience({
       setError("Please enter your full name.");
       return;
     }
-    if (otpSent && !phoneVerified) {
+    if (!otpSent) {
+      setError(
+        `Please click "Send OTP" to verify your ${otpChannel === "phone" ? "mobile number" : "email address"} first.`
+      );
+      return;
+    }
+    if (!destVerified) {
       const ok = await handleVerifyOtp();
       if (!ok) return;
     }
     setBusy(true);
-    await new Promise((r) => setTimeout(r, 350));
+    await new Promise((r) => setTimeout(r, 320));
     const result = registerAccount({
       name: signupName,
-      phone: otpPhone,
-      email: signupEmail,
+      phone: otpPhone || "01700000000",
+      email: otpEmail,
       password: signupPassword,
-      verified: phoneVerified,
+      verified: true,
     });
     setBusy(false);
     if (!result.ok) {
@@ -291,17 +321,16 @@ export default function AuthExperience({
       await handleSendOtp();
       return;
     }
-    if (!phoneVerified) {
-      const ok = await handleVerifyOtp();
-      if (!ok) return;
+    if (!destVerified) {
+      await handleVerifyOtp();
       return;
     }
-    const res = resetAccountPassword(otpPhone, newPassword);
+    const res = resetAccountPassword(currentOtpDestination, newPassword);
     if (!res.ok) {
       setError(res.error || "Unable to reset password.");
       return;
     }
-    setIdentifier(otpPhone);
+    setIdentifier(currentOtpDestination);
     setLoginPassword("");
     switchMode("login");
     setLoginMethod("password");
@@ -310,7 +339,7 @@ export default function AuthExperience({
   const handleSocialLogin = async (provider: "google" | "facebook") => {
     setError(null);
     setSocialBusy(provider);
-    await new Promise((r) => setTimeout(r, 520));
+    await new Promise((r) => setTimeout(r, 480));
     loginUser({
       name: provider === "google" ? "Snigdha Rahman" : "Arif Hasan",
       phone: "01715-889900",
@@ -324,6 +353,59 @@ export default function AuthExperience({
   };
 
   const pwStrength = getPasswordStrength(signupPassword);
+
+  const renderOtpChannelSwitcher = () => (
+    <div className="otp-channel-pills" role="group" aria-label="Choose OTP delivery method">
+      <button
+        type="button"
+        className={`otp-channel-pill ${otpChannel === "phone" ? "active" : ""}`}
+        onClick={() => switchChannel("phone")}
+      >
+        <Phone size={13} /> Send OTP to Phone (SMS)
+      </button>
+      <button
+        type="button"
+        className={`otp-channel-pill ${otpChannel === "email" ? "active" : ""}`}
+        onClick={() => switchChannel("email")}
+      >
+        <Mail size={13} /> Send OTP to Email
+      </button>
+    </div>
+  );
+
+  const renderOtpStatusBanner = () => {
+    if (!otpSent) return null;
+    if (deliveryMode === "live") {
+      return (
+        <div className="auth-sms-preview live">
+          <Send size={14} />
+          <span>
+            Live OTP sent to <strong>{maskedDest}</strong> via <strong>{deliveryProvider}</strong>. Check your{" "}
+            {otpChannel === "email" ? "inbox / spam folder" : "SMS messages"}.
+          </span>
+        </div>
+      );
+    }
+    return (
+      <div className="auth-sms-preview">
+        <MessageSquare size={14} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div>
+            {otpChannel === "email" ? "Inbox" : "SMS"} Preview ({maskedDest}):{" "}
+            <strong>{demoOtp}</strong>
+          </div>
+          <div style={{ fontSize: "10.5px", opacity: 0.85 }}>
+            Sandbox preview · Add SMTP/Resend or SMS key in Vercel Env for live delivery
+          </div>
+        </div>
+        {demoOtp && (
+          <button type="button" onClick={() => setOtpCode(demoOtp)}>
+            Auto-fill
+          </button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className={`auth-card-shell ${compact ? "compact" : ""}`}>
@@ -358,7 +440,7 @@ export default function AuthExperience({
           >
             <ArrowLeft size={15} /> Back to Login
           </button>
-          <h3>Reset Password via SMS OTP</h3>
+          <h3>Reset Password via Phone or Email OTP</h3>
         </div>
       )}
 
@@ -373,7 +455,6 @@ export default function AuthExperience({
         {/* ==================== LOGIN MODE ==================== */}
         {mode === "login" && (
           <>
-            {/* Daraz-Style Sub-Toggle: Password vs Phone OTP */}
             <div className="auth-submethod-bar">
               <button
                 type="button"
@@ -390,10 +471,10 @@ export default function AuthExperience({
                 className={`auth-submethod-btn ${loginMethod === "otp" ? "active" : ""}`}
                 onClick={() => {
                   setLoginMethod("otp");
-                  resetTransientState();
+                  resetOtpState();
                 }}
               >
-                <Phone size={13} /> Phone Number OTP
+                <KeyRound size={13} /> Phone / Email OTP
               </button>
             </div>
 
@@ -447,7 +528,7 @@ export default function AuthExperience({
                 </div>
 
                 <div className="auth-demo-hint">
-                  <span>Demo account:</span>
+                  <span>Customer demo:</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -472,17 +553,33 @@ export default function AuthExperience({
               </form>
             ) : (
               <form onSubmit={handleOtpLoginSubmit} className="auth-form">
+                {renderOtpChannelSwitcher()}
+
                 <div className="auth-field">
-                  <label htmlFor="auth-otp-phone">Bangladesh Mobile Number</label>
+                  <label htmlFor="auth-otp-dest">
+                    {otpChannel === "phone" ? "Bangladesh Mobile Number" : "Your Email Address"}
+                  </label>
                   <div className="auth-phone-row">
-                    <span className="auth-bd-prefix">BD +880</span>
+                    {otpChannel === "phone" ? (
+                      <span className="auth-bd-prefix">BD +880</span>
+                    ) : (
+                      <span className="auth-bd-prefix">
+                        <Mail size={13} />
+                      </span>
+                    )}
                     <input
-                      id="auth-otp-phone"
-                      type="tel"
+                      id="auth-otp-dest"
+                      type={otpChannel === "phone" ? "tel" : "email"}
                       required
-                      placeholder="01XXXXXXXXX"
-                      value={otpPhone}
-                      onChange={(e) => setOtpPhone(e.target.value)}
+                      placeholder={
+                        otpChannel === "phone" ? "01XXXXXXXXX" : "you@gmail.com"
+                      }
+                      value={currentOtpDestination}
+                      onChange={(e) =>
+                        otpChannel === "phone"
+                          ? setOtpPhone(e.target.value)
+                          : setOtpEmail(e.target.value)
+                      }
                       disabled={otpSent && otpCountdown > 0}
                     />
                     <button
@@ -491,23 +588,17 @@ export default function AuthExperience({
                       disabled={busy || otpCountdown > 0}
                       onClick={handleSendOtp}
                     >
-                      {otpCountdown > 0 ? `${otpCountdown}s` : otpSent ? "Resend" : "Send Code"}
+                      {otpCountdown > 0 ? `${otpCountdown}s` : otpSent ? "Resend" : "Send OTP"}
                     </button>
                   </div>
                 </div>
 
                 {otpSent && (
                   <div className="auth-otp-section">
-                    <div className="auth-sms-preview">
-                      <MessageSquare size={14} />
-                      <span>
-                        SMS from <strong>GigaMart BD</strong>: Code <strong>{expectedOtp}</strong>
-                      </span>
-                      <button type="button" onClick={() => setOtpCode(expectedOtp)}>
-                        Auto-fill
-                      </button>
-                    </div>
-                    <label className="auth-otp-label">Enter 6-Digit SMS Verification Code</label>
+                    {renderOtpStatusBanner()}
+                    <label className="auth-otp-label">
+                      Enter 6-Digit {otpChannel === "email" ? "Email" : "SMS"} Verification Code
+                    </label>
                     <OtpSixBoxInput value={otpCode} onChange={setOtpCode} disabled={busy} />
                   </div>
                 )}
@@ -519,8 +610,10 @@ export default function AuthExperience({
                     </>
                   ) : otpSent ? (
                     "VERIFY & LOGIN"
+                  ) : otpChannel === "email" ? (
+                    "SEND OTP TO EMAIL"
                   ) : (
-                    "SEND SMS VERIFICATION CODE"
+                    "SEND OTP TO PHONE"
                   )}
                 </button>
               </form>
@@ -534,26 +627,40 @@ export default function AuthExperience({
             <div className="auth-welcome-strip">
               <Sparkles size={14} />
               <span>
-                New members get <strong>+200 Reward Points</strong> &amp; <strong>৳100 OFF</strong> (code: WELCOME100)
+                Verify via <strong>Phone SMS or Email</strong> to earn{" "}
+                <strong>+200 Points</strong> &amp; <strong>৳100 OFF</strong>
               </span>
             </div>
 
+            {renderOtpChannelSwitcher()}
+
             <div className="auth-field">
-              <label htmlFor="signup-phone">Phone Number *</label>
+              <label htmlFor="signup-verify-dest">
+                {otpChannel === "phone"
+                  ? "Mobile Number to Verify *"
+                  : "Email Address to Verify *"}
+              </label>
               <div className="auth-phone-row">
-                <span className="auth-bd-prefix">BD +880</span>
+                {otpChannel === "phone" ? (
+                  <span className="auth-bd-prefix">BD +880</span>
+                ) : (
+                  <span className="auth-bd-prefix">
+                    <Mail size={13} />
+                  </span>
+                )}
                 <input
-                  id="signup-phone"
-                  type="tel"
+                  id="signup-verify-dest"
+                  type={otpChannel === "phone" ? "tel" : "email"}
                   required
-                  placeholder="01XXXXXXXXX"
-                  value={otpPhone}
+                  placeholder={otpChannel === "phone" ? "01XXXXXXXXX" : "you@gmail.com"}
+                  value={currentOtpDestination}
                   onChange={(e) => {
-                    setOtpPhone(e.target.value);
-                    setPhoneVerified(false);
+                    if (otpChannel === "phone") setOtpPhone(e.target.value);
+                    else setOtpEmail(e.target.value);
+                    setDestVerified(false);
                   }}
                 />
-                {phoneVerified ? (
+                {destVerified ? (
                   <span className="auth-verified-chip">
                     <CheckCircle2 size={13} /> Verified
                   </span>
@@ -570,17 +677,9 @@ export default function AuthExperience({
               </div>
             </div>
 
-            {otpSent && !phoneVerified && (
+            {otpSent && !destVerified && (
               <div className="auth-otp-section">
-                <div className="auth-sms-preview">
-                  <MessageSquare size={14} />
-                  <span>
-                    SMS Code: <strong>{expectedOtp}</strong>
-                  </span>
-                  <button type="button" onClick={() => setOtpCode(expectedOtp)}>
-                    Auto-fill
-                  </button>
-                </div>
+                {renderOtpStatusBanner()}
                 <OtpSixBoxInput value={otpCode} onChange={setOtpCode} disabled={busy} />
               </div>
             )}
@@ -600,19 +699,36 @@ export default function AuthExperience({
               </div>
             </div>
 
-            <div className="auth-field">
-              <label htmlFor="signup-email">Email Address (Optional)</label>
-              <div className="auth-input-wrap">
-                <Mail size={16} className="auth-input-icon" />
-                <input
-                  id="signup-email"
-                  type="email"
-                  placeholder="you@example.com"
-                  value={signupEmail}
-                  onChange={(e) => setSignupEmail(e.target.value)}
-                />
+            {otpChannel === "email" ? (
+              <div className="auth-field">
+                <label htmlFor="signup-secondary-phone">Mobile Number (for Delivery) *</label>
+                <div className="auth-input-wrap">
+                  <Phone size={16} className="auth-input-icon" />
+                  <input
+                    id="signup-secondary-phone"
+                    type="tel"
+                    required
+                    placeholder="01XXXXXXXXX"
+                    value={otpPhone}
+                    onChange={(e) => setOtpPhone(e.target.value)}
+                  />
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="auth-field">
+                <label htmlFor="signup-secondary-email">Email Address (Optional)</label>
+                <div className="auth-input-wrap">
+                  <Mail size={16} className="auth-input-icon" />
+                  <input
+                    id="signup-secondary-email"
+                    type="email"
+                    placeholder="you@gmail.com"
+                    value={otpEmail}
+                    onChange={(e) => setOtpEmail(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="auth-field">
               <label htmlFor="signup-pw">Password * (Min 6 characters)</label>
@@ -670,7 +786,7 @@ export default function AuthExperience({
                   <Loader2 size={16} className="spin" /> Creating Account...
                 </>
               ) : (
-                "CREATE ACCOUNT"
+                "VERIFY OTP & CREATE ACCOUNT"
               )}
             </button>
           </form>
@@ -679,23 +795,37 @@ export default function AuthExperience({
         {/* ==================== FORGOT PASSWORD MODE ==================== */}
         {mode === "forgot" && (
           <form onSubmit={handleForgotSubmit} className="auth-form">
-            <p style={{ margin: "0 0 12px", fontSize: "12.5px", color: "#6b7280" }}>
-              Enter your registered Bangladesh mobile number to receive a 6-digit SMS reset code.
+            <p style={{ margin: "0 0 6px", fontSize: "12.5px", color: "#6b7280" }}>
+              Choose whether to receive your 6-digit password reset code via Phone SMS or Email.
             </p>
+            {renderOtpChannelSwitcher()}
+
             <div className="auth-field">
-              <label htmlFor="forgot-phone">Registered Mobile Number</label>
+              <label htmlFor="forgot-dest">
+                {otpChannel === "phone" ? "Registered Mobile Number" : "Registered Email Address"}
+              </label>
               <div className="auth-phone-row">
-                <span className="auth-bd-prefix">BD +880</span>
+                {otpChannel === "phone" ? (
+                  <span className="auth-bd-prefix">BD +880</span>
+                ) : (
+                  <span className="auth-bd-prefix">
+                    <Mail size={13} />
+                  </span>
+                )}
                 <input
-                  id="forgot-phone"
-                  type="tel"
+                  id="forgot-dest"
+                  type={otpChannel === "phone" ? "tel" : "email"}
                   required
-                  placeholder="01711223344"
-                  value={otpPhone}
-                  onChange={(e) => setOtpPhone(e.target.value)}
-                  disabled={phoneVerified}
+                  placeholder={otpChannel === "phone" ? "01711223344" : "tanvir@gigamartbd.com"}
+                  value={currentOtpDestination}
+                  onChange={(e) =>
+                    otpChannel === "phone"
+                      ? setOtpPhone(e.target.value)
+                      : setOtpEmail(e.target.value)
+                  }
+                  disabled={destVerified}
                 />
-                {!phoneVerified && (
+                {!destVerified && (
                   <button
                     type="button"
                     className="auth-send-otp-btn"
@@ -708,22 +838,14 @@ export default function AuthExperience({
               </div>
             </div>
 
-            {otpSent && !phoneVerified && (
+            {otpSent && !destVerified && (
               <div className="auth-otp-section">
-                <div className="auth-sms-preview">
-                  <MessageSquare size={14} />
-                  <span>
-                    Reset SMS Code: <strong>{expectedOtp}</strong>
-                  </span>
-                  <button type="button" onClick={() => setOtpCode(expectedOtp)}>
-                    Auto-fill
-                  </button>
-                </div>
+                {renderOtpStatusBanner()}
                 <OtpSixBoxInput value={otpCode} onChange={setOtpCode} disabled={busy} />
               </div>
             )}
 
-            {phoneVerified && (
+            {destVerified && (
               <div className="auth-field">
                 <label htmlFor="forgot-new-pw">Set New Password *</label>
                 <div className="auth-input-wrap">
@@ -747,8 +869,8 @@ export default function AuthExperience({
                   <Loader2 size={16} className="spin" /> Processing...
                 </>
               ) : !otpSent ? (
-                "SEND RESET CODE"
-              ) : !phoneVerified ? (
+                `SEND RESET CODE TO ${otpChannel.toUpperCase()}`
+              ) : !destVerified ? (
                 "VERIFY CODE"
               ) : (
                 "UPDATE PASSWORD"
@@ -757,7 +879,7 @@ export default function AuthExperience({
           </form>
         )}
 
-        {/* ==================== SOCIAL LOGIN DIVIDER ==================== */}
+        {/* ==================== SOCIAL LOGIN + SEPARATE ADMIN LINK ==================== */}
         {mode !== "forgot" && (
           <>
             <div className="auth-divider">
@@ -800,7 +922,14 @@ export default function AuthExperience({
 
             <div className="auth-security-foot">
               <ShieldCheck size={13} color="#0e7a40" />
-              <span>256-Bit SSL Encrypted · Protected by GigaMart Buyer Guarantee</span>
+              <span>256-Bit SSL · Customer Account Portal</span>
+            </div>
+
+            <div className="auth-admin-switch">
+              <span>Store Administrator?</span>{" "}
+              <Link href="/admin" onClick={() => onSuccess?.()}>
+                Sign in to Admin Security Portal →
+              </Link>
             </div>
           </>
         )}

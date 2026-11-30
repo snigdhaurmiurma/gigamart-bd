@@ -97,8 +97,8 @@ interface StoreContextType {
     verified?: boolean;
   }) => AuthResult;
   authenticateWithPassword: (identifier: string, password: string) => AuthResult;
-  authenticateWithPhoneOtp: (phone: string) => UserProfile;
-  resetAccountPassword: (phone: string, newPassword: string) => AuthResult;
+  authenticateWithOtp: (channel: "phone" | "email", destination: string) => UserProfile;
+  resetAccountPassword: (identifier: string, newPassword: string) => AuthResult;
 
   authModalMode: "login" | "signup" | null;
   openAuthModal: (mode: "login" | "signup") => void;
@@ -664,10 +664,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [accounts, showToast]
   );
 
-  const authenticateWithPhoneOtp = useCallback(
-    (rawPhone: string): UserProfile => {
-      const phone = normalizeBdPhone(rawPhone);
-      const existing = accounts.find((a) => normalizeBdPhone(a.phone) === phone);
+  const authenticateWithOtp = useCallback(
+    (channel: "phone" | "email", destination: string): UserProfile => {
+      const normPhone = channel === "phone" ? normalizeBdPhone(destination) : "";
+      const normEmail = channel === "email" ? destination.trim().toLowerCase() : "";
+
+      const existing = accounts.find((a) =>
+        channel === "phone"
+          ? normalizeBdPhone(a.phone) === normPhone
+          : a.email.toLowerCase() === normEmail
+      );
+
       if (existing) {
         const { password: _unusedPassword, ...publicProfile } = existing;
         void _unusedPassword;
@@ -677,10 +684,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return publicProfile;
       }
 
+      const fallbackName =
+        channel === "email"
+          ? normEmail.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+          : `GigaMart Shopper (${normPhone.slice(-4)})`;
+
       const newAcc: StoredAccount = {
-        name: `GigaMart Shopper (${phone.slice(-4)})`,
-        phone,
-        email: `${phone}@gigamartbd.com`,
+        name: fallbackName,
+        phone: normPhone || "01700000000",
+        email: normEmail || `${normPhone}@gigamartbd.com`,
         password: Math.random().toString(36).slice(2, 10),
         verified: true,
         provider: "phone",
@@ -699,18 +711,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resetAccountPassword = useCallback(
-    (rawPhone: string, newPassword: string): AuthResult => {
-      const phone = normalizeBdPhone(rawPhone);
+    (rawIdentifier: string, newPassword: string): AuthResult => {
+      const cleaned = rawIdentifier.trim();
+      const isEmail = cleaned.includes("@");
+      const normPhone = isEmail ? "" : normalizeBdPhone(cleaned);
+      const normEmail = isEmail ? cleaned.toLowerCase() : "";
+
       if (newPassword.length < 6) {
         return { ok: false, error: "New password must be at least 6 characters." };
       }
-      const exists = accounts.some((a) => normalizeBdPhone(a.phone) === phone);
+
+      const exists = accounts.some((a) =>
+        isEmail
+          ? a.email.toLowerCase() === normEmail
+          : normalizeBdPhone(a.phone) === normPhone
+      );
+
       if (!exists) {
-        return { ok: false, error: "No account registered with this phone number." };
+        return {
+          ok: false,
+          error: isEmail
+            ? "No account registered with this email address."
+            : "No account registered with this phone number.",
+        };
       }
+
       setAccounts((prev) =>
         prev.map((a) =>
-          normalizeBdPhone(a.phone) === phone ? { ...a, password: newPassword } : a
+          (isEmail
+            ? a.email.toLowerCase() === normEmail
+            : normalizeBdPhone(a.phone) === normPhone)
+            ? { ...a, password: newPassword }
+            : a
         )
       );
       showToast("পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে! এখন লগইন করুন।");
@@ -755,7 +787,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updateUserProfile,
         registerAccount,
         authenticateWithPassword,
-        authenticateWithPhoneOtp,
+        authenticateWithOtp,
         resetAccountPassword,
         authModalMode,
         openAuthModal,

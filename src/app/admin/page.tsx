@@ -23,6 +23,7 @@ import {
   formatBDT,
 } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
+import AdminAuthGate from "@/components/AdminAuthGate";
 
 const STATUS_OPTIONS: OrderStatus[] = [
   "Pending",
@@ -33,7 +34,7 @@ const STATUS_OPTIONS: OrderStatus[] = [
   "Cancelled",
 ];
 
-export default function AdminDashboardPage() {
+function AdminDashboardInner() {
   const {
     products,
     orders,
@@ -562,4 +563,8 @@ export default function AdminDashboardPage() {
       )}
     </div>
   );
+}
+
+export default function AdminDashboardPage() {
+  return <AdminAuthGate>{() => <AdminDashboardInner />}</AdminAuthGate>;
 }

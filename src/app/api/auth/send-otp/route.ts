@@ -1,35 +1,86 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  createSignedOtpToken,
+  dispatchOtp,
+  generateOtpCode,
+  isValidBdPhone,
+  isValidEmail,
+  maskDestination,
+  normalizeBdPhone,
+  OtpChannel,
+} from "@/lib/otpService";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const rawPhone = String(body.phone || "").replace(/[\s-]/g, "");
-    const normalized = rawPhone.startsWith("+880")
-      ? "0" + rawPhone.slice(4)
-      : rawPhone.startsWith("880")
-      ? "0" + rawPhone.slice(3)
-      : rawPhone;
+    const rawDest = String(body.destination || body.phone || body.email || "").trim();
+    let channel: OtpChannel = body.channel === "email" ? "email" : "phone";
 
-    if (!/^01[3-9]\d{8}$/.test(normalized)) {
+    // Auto-detect channel if caller didn't explicitly lock it
+    if (!body.channel) {
+      channel = rawDest.includes("@") ? "email" : "phone";
+    }
+
+    let normalizedDest = rawDest;
+    if (channel === "phone") {
+      if (!isValidBdPhone(rawDest)) {
+        return NextResponse.json(
+          { ok: false, error: "Please enter a valid 11-digit Bangladesh mobile number (01XXXXXXXXX)." },
+          { status: 400 }
+        );
+      }
+      normalizedDest = normalizeBdPhone(rawDest);
+    } else {
+      if (!isValidEmail(rawDest)) {
+        return NextResponse.json(
+          { ok: false, error: "Please enter a valid email address (e.g. you@gmail.com)." },
+          { status: 400 }
+        );
+      }
+      normalizedDest = rawDest.toLowerCase();
+    }
+
+    const code = generateOtpCode();
+    const { token: otpToken, expiresIn } = createSignedOtpToken({
+      scope: "customer",
+      channel,
+      destination: normalizedDest,
+      code,
+      ttlSeconds: 300,
+    });
+
+    const delivery = await dispatchOtp({
+      channel,
+      destination: normalizedDest,
+      code,
+      scope: "customer",
+    });
+
+    if (delivery.error) {
       return NextResponse.json(
-        { ok: false, error: "Please enter a valid 11-digit Bangladesh mobile number (01XXXXXXXXX)." },
-        { status: 400 }
+        { ok: false, error: delivery.error },
+        { status: 502 }
       );
     }
 
-    // Generate a 6-digit OTP code
-    const otp = String(Math.floor(100000 + Math.random() * 900000));
-    const verificationId = `OTP-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const masked = maskDestination(channel, normalizedDest);
 
     return NextResponse.json({
       ok: true,
-      verificationId,
-      phone: normalized,
-      maskedPhone: `${normalized.slice(0, 3)}****${normalized.slice(-4)}`,
-      expiresIn: 60,
-      // Returned for seamless interactive SMS preview in demo/sandbox environments
-      demoOtp: otp,
-      message: `Verification code sent to +88${normalized}`,
+      channel,
+      destination: normalizedDest,
+      maskedDestination: masked,
+      otpToken,
+      expiresIn,
+      resendAfter: 60,
+      deliveryMode: delivery.deliveryMode,
+      provider: delivery.provider,
+      // Only return demoOtp when no real Email/SMS credentials are configured yet
+      ...(delivery.deliveryMode === "sandbox" ? { demoOtp: code } : {}),
+      message:
+        delivery.deliveryMode === "live"
+          ? `Real 6-digit OTP sent to ${masked} via ${delivery.provider}.`
+          : `6-digit OTP generated for ${masked} (Sandbox Preview).`,
     });
   } catch {
     return NextResponse.json(
