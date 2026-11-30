@@ -19,6 +19,20 @@ export interface UserProfile {
   name: string;
   phone: string;
   email: string;
+  verified?: boolean;
+  provider?: "password" | "phone" | "google" | "facebook";
+  joinedAt?: string;
+  points?: number;
+  gender?: string;
+}
+
+interface StoredAccount extends UserProfile {
+  password: string;
+}
+
+export interface AuthResult {
+  ok: boolean;
+  error?: string;
 }
 
 interface PlaceOrderPayload {
@@ -74,6 +88,21 @@ interface StoreContextType {
   user: UserProfile | null;
   loginUser: (profile: UserProfile) => void;
   logoutUser: () => void;
+  updateUserProfile: (patch: Partial<UserProfile>) => void;
+  registerAccount: (payload: {
+    name: string;
+    phone: string;
+    email?: string;
+    password: string;
+    verified?: boolean;
+  }) => AuthResult;
+  authenticateWithPassword: (identifier: string, password: string) => AuthResult;
+  authenticateWithPhoneOtp: (phone: string) => UserProfile;
+  resetAccountPassword: (phone: string, newPassword: string) => AuthResult;
+
+  authModalMode: "login" | "signup" | null;
+  openAuthModal: (mode: "login" | "signup") => void;
+  closeAuthModal: () => void;
 
   toastMessage: string | null;
   showToast: (msg: string) => void;
@@ -88,11 +117,33 @@ const STORAGE_KEYS = {
   CART: "gigamart_bd_cart_v3",
   PRODUCTS: "gigamart_bd_products_v3",
   ORDERS: "gigamart_bd_orders_v3",
-  USER: "gigamart_bd_user_v2",
+  USER: "gigamart_bd_user_v3",
+  ACCOUNTS: "gigamart_bd_accounts_v1",
   WISHLIST: "gigamart_bd_wishlist_v2",
   REVIEWS: "gigamart_bd_reviews_v2",
   ADDRESSES: "gigamart_bd_addresses_v2",
 };
+
+function normalizeBdPhone(raw: string): string {
+  const digits = raw.replace(/[\s-]/g, "");
+  if (digits.startsWith("+880")) return "0" + digits.slice(4);
+  if (digits.startsWith("880")) return "0" + digits.slice(3);
+  return digits;
+}
+
+const DEFAULT_ACCOUNTS: StoredAccount[] = [
+  {
+    name: "Tanvir Ahmed",
+    phone: "01711223344",
+    email: "tanvir@gigamartbd.com",
+    password: "demo1234",
+    verified: true,
+    provider: "password",
+    joinedAt: "2026-01-14T08:00:00.000Z",
+    points: 450,
+    gender: "Male",
+  },
+];
 
 const DEFAULT_ADDRESSES: SavedAddress[] = [
   {
@@ -112,8 +163,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [wishlist, setWishlist] = useState<string[]>([]);
   const [reviews, setReviews] = useState<ProductReview[]>(INITIAL_REVIEWS);
   const [addresses, setAddresses] = useState<SavedAddress[]>(DEFAULT_ADDRESSES);
+  const [accounts, setAccounts] = useState<StoredAccount[]>(DEFAULT_ACCOUNTS);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+  const [authModalMode, setAuthModalMode] = useState<"login" | "signup" | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -153,6 +206,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (Array.isArray(parsed)) setAddresses(parsed);
         }
 
+        const savedAccounts = localStorage.getItem(STORAGE_KEYS.ACCOUNTS);
+        if (savedAccounts) {
+          const parsed = JSON.parse(savedAccounts);
+          if (Array.isArray(parsed) && parsed.length > 0) setAccounts(parsed);
+        }
+
         const savedUser = localStorage.getItem(STORAGE_KEYS.USER);
         if (savedUser) setUser(JSON.parse(savedUser));
       } catch {
@@ -174,13 +233,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEYS.WISHLIST, JSON.stringify(wishlist));
       localStorage.setItem(STORAGE_KEYS.REVIEWS, JSON.stringify(reviews));
       localStorage.setItem(STORAGE_KEYS.ADDRESSES, JSON.stringify(addresses));
+      localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(accounts));
       if (user) {
         localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
       } else {
         localStorage.removeItem(STORAGE_KEYS.USER);
       }
     } catch {}
-  }, [cart, products, orders, wishlist, reviews, addresses, user, hydrated]);
+  }, [cart, products, orders, wishlist, reviews, addresses, accounts, user, hydrated]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -188,9 +248,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!toastMessage) return;
-    const t = setTimeout(() => setToastMessage(null), 2800);
+    const t = setTimeout(() => setToastMessage(null), 3200);
     return () => clearTimeout(t);
   }, [toastMessage]);
+
+  const openAuthModal = useCallback((mode: "login" | "signup") => {
+    setAuthModalMode(mode);
+  }, []);
+
+  const closeAuthModal = useCallback(() => {
+    setAuthModalMode(null);
+  }, []);
 
   const addToCart = useCallback(
     (product: Product, variant?: string, quantity = 1) => {
@@ -393,7 +461,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         items: [...cart],
       };
 
-      // Deduct purchased stock from live inventory
       setProducts((prev) =>
         prev.map((prod) => {
           const boughtQty = cart
@@ -436,7 +503,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const target = orders.find((o) => o.id === orderId);
       if (!target || target.status === "Cancelled" || target.status === "Delivered") return;
 
-      // Restore inventory stock
       setProducts((prev) =>
         prev.map((prod) => {
           const qtyToRestore = target.items
@@ -473,8 +539,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const loginUser = useCallback(
     (profile: UserProfile) => {
-      setUser(profile);
-      showToast(`স্বাগতম, ${profile.name}!`);
+      const hydratedProfile: UserProfile = {
+        ...profile,
+        joinedAt: profile.joinedAt || new Date().toISOString(),
+        points: profile.points ?? 200,
+        verified: profile.verified ?? true,
+      };
+      setUser(hydratedProfile);
+      setAuthModalMode(null);
+      showToast(`স্বাগতম, ${hydratedProfile.name}!`);
     },
     [showToast]
   );
@@ -483,6 +556,168 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     showToast("লগআউট সম্পন্ন হয়েছে।");
   }, [showToast]);
+
+  const updateUserProfile = useCallback(
+    (patch: Partial<UserProfile>) => {
+      setUser((prev) => {
+        if (!prev) return prev;
+        const updated = { ...prev, ...patch };
+        setAccounts((accs) =>
+          accs.map((a) =>
+            normalizeBdPhone(a.phone) === normalizeBdPhone(prev.phone)
+              ? { ...a, ...patch }
+              : a
+          )
+        );
+        return updated;
+      });
+      showToast("প্রোফাইল সফলভাবে আপডেট হয়েছে!");
+    },
+    [showToast]
+  );
+
+  const registerAccount = useCallback(
+    (payload: {
+      name: string;
+      phone: string;
+      email?: string;
+      password: string;
+      verified?: boolean;
+    }): AuthResult => {
+      const phone = normalizeBdPhone(payload.phone);
+      const email = (payload.email || "").trim().toLowerCase();
+
+      if (!/^01[3-9]\d{8}$/.test(phone)) {
+        return { ok: false, error: "Please enter a valid Bangladesh mobile number (01XXXXXXXXX)." };
+      }
+      if (payload.password.length < 6) {
+        return { ok: false, error: "Password must be at least 6 characters long." };
+      }
+
+      const duplicate = accounts.find(
+        (a) =>
+          normalizeBdPhone(a.phone) === phone ||
+          (email && a.email.toLowerCase() === email)
+      );
+      if (duplicate) {
+        return {
+          ok: false,
+          error: "An account with this mobile number or email already exists. Please sign in.",
+        };
+      }
+
+      const newAcc: StoredAccount = {
+        name: payload.name.trim(),
+        phone,
+        email: email || `${phone}@gigamartbd.com`,
+        password: payload.password,
+        verified: payload.verified ?? true,
+        provider: "password",
+        joinedAt: new Date().toISOString(),
+        points: 200,
+      };
+
+      setAccounts((prev) => [newAcc, ...prev]);
+      const { password: _unusedPassword, ...publicProfile } = newAcc;
+      void _unusedPassword;
+      setUser(publicProfile);
+      setAuthModalMode(null);
+      showToast(`অ্যাকাউন্ট তৈরি সফল! স্বাগতম ${publicProfile.name} (+200 Welcome Points)`);
+      return { ok: true };
+    },
+    [accounts, showToast]
+  );
+
+  const authenticateWithPassword = useCallback(
+    (identifier: string, password: string): AuthResult => {
+      const raw = identifier.trim();
+      const normPhone = normalizeBdPhone(raw);
+      const lowerEmail = raw.toLowerCase();
+
+      const found = accounts.find(
+        (a) =>
+          normalizeBdPhone(a.phone) === normPhone ||
+          a.email.toLowerCase() === lowerEmail
+      );
+
+      if (!found) {
+        return {
+          ok: false,
+          error: "No account found with that mobile number or email. Try Sign Up or Phone OTP.",
+        };
+      }
+
+      if (found.password !== password) {
+        return {
+          ok: false,
+          error: "Incorrect password. Please try again or reset via OTP.",
+        };
+      }
+
+      const { password: _unusedPassword, ...publicProfile } = found;
+      void _unusedPassword;
+      setUser(publicProfile);
+      setAuthModalMode(null);
+      showToast(`স্বাগতম ফিরে আসার জন্য, ${publicProfile.name}!`);
+      return { ok: true };
+    },
+    [accounts, showToast]
+  );
+
+  const authenticateWithPhoneOtp = useCallback(
+    (rawPhone: string): UserProfile => {
+      const phone = normalizeBdPhone(rawPhone);
+      const existing = accounts.find((a) => normalizeBdPhone(a.phone) === phone);
+      if (existing) {
+        const { password: _unusedPassword, ...publicProfile } = existing;
+        void _unusedPassword;
+        setUser(publicProfile);
+        setAuthModalMode(null);
+        showToast(`OTP ভেরিফাইড! স্বাগতম, ${publicProfile.name}`);
+        return publicProfile;
+      }
+
+      const newAcc: StoredAccount = {
+        name: `GigaMart Shopper (${phone.slice(-4)})`,
+        phone,
+        email: `${phone}@gigamartbd.com`,
+        password: Math.random().toString(36).slice(2, 10),
+        verified: true,
+        provider: "phone",
+        joinedAt: new Date().toISOString(),
+        points: 200,
+      };
+      setAccounts((prev) => [newAcc, ...prev]);
+      const { password: _unusedPassword, ...publicProfile } = newAcc;
+      void _unusedPassword;
+      setUser(publicProfile);
+      setAuthModalMode(null);
+      showToast(`OTP লগইন সফল! +200 Welcome Points যোগ হয়েছে`);
+      return publicProfile;
+    },
+    [accounts, showToast]
+  );
+
+  const resetAccountPassword = useCallback(
+    (rawPhone: string, newPassword: string): AuthResult => {
+      const phone = normalizeBdPhone(rawPhone);
+      if (newPassword.length < 6) {
+        return { ok: false, error: "New password must be at least 6 characters." };
+      }
+      const exists = accounts.some((a) => normalizeBdPhone(a.phone) === phone);
+      if (!exists) {
+        return { ok: false, error: "No account registered with this phone number." };
+      }
+      setAccounts((prev) =>
+        prev.map((a) =>
+          normalizeBdPhone(a.phone) === phone ? { ...a, password: newPassword } : a
+        )
+      );
+      showToast("পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে! এখন লগইন করুন।");
+      return { ok: true };
+    },
+    [accounts, showToast]
+  );
 
   return (
     <StoreContext.Provider
@@ -517,6 +752,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         user,
         loginUser,
         logoutUser,
+        updateUserProfile,
+        registerAccount,
+        authenticateWithPassword,
+        authenticateWithPhoneOtp,
+        resetAccountPassword,
+        authModalMode,
+        openAuthModal,
+        closeAuthModal,
         toastMessage,
         showToast,
         mobileDrawerOpen,

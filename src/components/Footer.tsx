@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -11,12 +11,22 @@ import {
   User,
   Truck,
   ShieldCheck,
+  ArrowUp,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 
 export default function Footer() {
   const pathname = usePathname();
   const { cartCount, setMobileDrawerOpen } = useStore();
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowScrollTop(window.scrollY > 380);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   return (
     <>
@@ -127,6 +137,17 @@ export default function Footer() {
           </div>
         </div>
       </footer>
+
+      {/* Smooth Back-to-Top Floating Button */}
+      <button
+        type="button"
+        className={`scroll-top-fab ${showScrollTop ? "visible" : ""}`}
+        aria-label="Back to top"
+        title="Back to top"
+        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      >
+        <ArrowUp size={18} />
+      </button>
 
       {/* Desktop WhatsApp Support FAB */}
       <a

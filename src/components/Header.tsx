@@ -11,6 +11,11 @@ import {
   ChevronRight,
   Trash2,
   Heart,
+  User,
+  Package,
+  Ticket,
+  LogOut,
+  ChevronDown,
 } from "lucide-react";
 import { CATEGORIES, formatBDT } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
@@ -26,6 +31,8 @@ export default function Header() {
     updateQuantity,
     removeFromCart,
     user,
+    logoutUser,
+    openAuthModal,
     mobileDrawerOpen,
     setMobileDrawerOpen,
   } = useStore();
@@ -33,9 +40,11 @@ export default function Header() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [miniCartOpen, setMiniCartOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const searchRef = useRef<HTMLDivElement>(null);
   const cartRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -44,6 +53,9 @@ export default function Header() {
       }
       if (cartRef.current && !cartRef.current.contains(e.target as Node)) {
         setMiniCartOpen(false);
+      }
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -78,7 +90,7 @@ export default function Header() {
 
   return (
     <>
-      {/* Iconic Daraz-Style Full Orange Sticky Header (#f85606) */}
+      {/* Daraz-Style Sticky Header with Big Unmodified Official Logo */}
       <header className="daraz-header">
         {/* Slim Upper Utility Strip */}
         <div className="daraz-top-bar">
@@ -87,10 +99,28 @@ export default function Header() {
             <Link href="/admin">SELLER / ADMIN</Link>
             <Link href="/contact">HELP &amp; SUPPORT</Link>
             <Link href="/order-track">TRACK MY ORDER</Link>
-            <Link href="/login">
-              {user ? `HI, ${user.name.split(" ")[0].toUpperCase()}` : "LOGIN"}
-            </Link>
-            {!user && <Link href="/login">SIGN UP</Link>}
+            {user ? (
+              <Link href="/login">
+                {user.name.split(" ")[0].toUpperCase()}&apos;S ACCOUNT
+              </Link>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="top-bar-auth-btn"
+                  onClick={() => openAuthModal("login")}
+                >
+                  LOGIN
+                </button>
+                <button
+                  type="button"
+                  className="top-bar-auth-btn"
+                  onClick={() => openAuthModal("signup")}
+                >
+                  SIGN UP
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -196,8 +226,86 @@ export default function Header() {
               )}
             </div>
 
-            {/* Right Icons: Wishlist + Cart Icon with Mini-Cart Popover */}
+            {/* Right Icons: Account Dropdown + Wishlist + Cart Icon with Mini-Cart Popover */}
             <div className="daraz-right-icons">
+              <div
+                className="account-menu-wrap hide-mobile"
+                ref={accountRef}
+              >
+                {user ? (
+                  <button
+                    type="button"
+                    className="header-account-pill"
+                    onClick={() => setAccountMenuOpen((v) => !v)}
+                    aria-expanded={accountMenuOpen}
+                  >
+                    <span className="header-account-avatar">
+                      {user.name[0]?.toUpperCase() || "G"}
+                    </span>
+                    <span className="header-account-name">
+                      {user.name.split(" ")[0]}
+                    </span>
+                    <ChevronDown size={14} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="header-login-pill"
+                    onClick={() => openAuthModal("login")}
+                  >
+                    <User size={16} />
+                    <span>Login</span>
+                  </button>
+                )}
+
+                {user && accountMenuOpen && (
+                  <div className="account-dropdown-popover">
+                    <div className="account-dropdown-head">
+                      <strong>{user.name}</strong>
+                      <span>{user.phone}</span>
+                    </div>
+                    <Link
+                      href="/login"
+                      className="account-dropdown-item"
+                      onClick={() => setAccountMenuOpen(false)}
+                    >
+                      <User size={14} /> Manage My Account
+                    </Link>
+                    <Link
+                      href="/login?tab=orders"
+                      className="account-dropdown-item"
+                      onClick={() => setAccountMenuOpen(false)}
+                    >
+                      <Package size={14} /> My Orders
+                    </Link>
+                    <Link
+                      href="/login?tab=wishlist"
+                      className="account-dropdown-item"
+                      onClick={() => setAccountMenuOpen(false)}
+                    >
+                      <Heart size={14} /> My Wishlist ({wishlist.length})
+                    </Link>
+                    <Link
+                      href="/login?tab=vouchers"
+                      className="account-dropdown-item"
+                      onClick={() => setAccountMenuOpen(false)}
+                    >
+                      <Ticket size={14} /> My Vouchers
+                    </Link>
+                    <button
+                      type="button"
+                      className="account-dropdown-item logout"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        logoutUser();
+                      }}
+                    >
+                      <LogOut size={14} /> Sign Out
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <Link
                 href="/wishlist"
                 className="daraz-icon-btn hide-mobile"

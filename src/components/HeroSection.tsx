@@ -89,21 +89,30 @@ export default function HeroSection() {
             ))}
           </aside>
 
-          {/* Center: Full-Bleed Daraz Promo Slider */}
+          {/* Center: Full-Bleed Daraz Promo Slider with Smooth Cross-Fade */}
           <div className="daraz-hero-banner">
-            <img
-              src={current.image}
-              alt={current.title}
-              className="hero-banner-img"
-            />
-            <div
-              className={
-                current.theme === "dark" ? "hero-overlay-dark" : "hero-overlay-light"
-              }
-            />
+            {HERO_SLIDES.map((slide, idx) => (
+              <div
+                key={slide.id}
+                className={`hero-slide-layer ${idx === activeSlide ? "active" : ""}`}
+                aria-hidden={idx !== activeSlide}
+              >
+                <img
+                  src={slide.image}
+                  alt={slide.title}
+                  className="hero-banner-img"
+                />
+                <div
+                  className={
+                    slide.theme === "dark" ? "hero-overlay-dark" : "hero-overlay-light"
+                  }
+                />
+              </div>
+            ))}
 
             <div
-              className={`daraz-hero-content ${
+              key={current.id}
+              className={`daraz-hero-content hero-content-animate ${
                 current.theme === "dark" ? "hero-dark-text" : "hero-light-text"
               }`}
             >
