@@ -28,9 +28,9 @@ export default function Footer() {
         <div className="container">
           <div className="footer-grid">
             <div>
-              <Link href="/" className="footer-logo-badge" aria-label="GigaMart BD Home">
+              <Link href="/" className="footer-logo-link" aria-label="GigaMart BD Home">
                 <img
-                  src="/images/gigamart-logo.png"
+                  src="/images/gigamart-logo-dark.png"
                   alt="GigaMart — Smart Shopping || Fast & Easy"
                   className="footer-logo-img"
                   width={175}

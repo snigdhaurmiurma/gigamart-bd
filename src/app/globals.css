@@ -163,17 +163,14 @@ img {
   display: block;
 }
 
-.footer-logo-badge {
+.footer-logo-link {
   display: inline-flex;
   align-items: center;
-  background: #ffffff;
-  padding: 6px 12px;
-  border-radius: 6px;
   margin-bottom: 12px;
 }
 
 .footer-logo-img {
-  height: 34px;
+  height: 44px;
   width: auto;
   object-fit: contain;
   display: block;
