@@ -85,9 +85,9 @@ interface StoreContextType {
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
-  CART: "gigamart_bd_cart_v2",
-  PRODUCTS: "gigamart_bd_products_v2",
-  ORDERS: "gigamart_bd_orders_v2",
+  CART: "gigamart_bd_cart_v3",
+  PRODUCTS: "gigamart_bd_products_v3",
+  ORDERS: "gigamart_bd_orders_v3",
   USER: "gigamart_bd_user_v2",
   WISHLIST: "gigamart_bd_wishlist_v2",
   REVIEWS: "gigamart_bd_reviews_v2",

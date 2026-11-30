@@ -125,7 +125,7 @@ export default function AdminDashboardPage() {
       stock: Number(stock) || 20,
       isHotDeal,
       isFeatured: true,
-      image: categorySample?.image || "/images/products/aci-pure-soyabean-oil-5l.svg",
+      image: categorySample?.image || "/images/products/aci-pure-soyabean-oil-5l.jpg",
       variants: ["Standard Pack"],
       description: `${title.trim()} by ${brand} — authentic stock available now at GigaMart BD.`,
       bnDescription: `${brand} এর আসল পণ্য — সারা বাংলাদেশে দ্রুত হোম ডেলিভারি।`,

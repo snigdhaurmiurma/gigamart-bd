@@ -45,7 +45,7 @@ export default function HomePage() {
                 >
                   <div className="daraz-cat-thumb">
                     <img
-                      src={sample?.image || "/images/products/aci-pure-soyabean-oil-5l.svg"}
+                      src={sample?.image || "/images/products/aci-pure-soyabean-oil-5l.jpg"}
                       alt={cat.name}
                       loading="lazy"
                     />
@@ -81,7 +81,7 @@ export default function HomePage() {
                 >
                   <div className="daraz-mall-top" style={{ background: brand.bg }}>
                     <img
-                      src={brandSample?.image || "/images/products/aci-pure-soyabean-oil-5l.svg"}
+                      src={brandSample?.image || "/images/products/aci-pure-soyabean-oil-5l.jpg"}
                       alt={brand.name}
                       loading="lazy"
                     />

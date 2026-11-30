@@ -22,6 +22,9 @@ export default function ProductCard({ product }: { product: Product }) {
   return (
     <article className="daraz-card">
       <div className="daraz-card-img-wrap">
+        {product.discountPercent > 0 && (
+          <span className="giga-card-disc-pill">-{product.discountPercent}%</span>
+        )}
         <div className="card-quick-tools">
           <button
             type="button"
@@ -45,7 +48,7 @@ export default function ProductCard({ product }: { product: Product }) {
 
         <Link
           href={`/product/${product.slug}`}
-          style={{ display: "block", width: "100%", height: "100%" }}
+          className="daraz-card-img-link"
         >
           <img src={product.image} alt={product.title} loading="lazy" />
         </Link>

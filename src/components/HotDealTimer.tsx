@@ -30,7 +30,10 @@ export default function HotDealTimer() {
         <div className="daraz-flash-card">
           <div className="daraz-flash-top">
             <div className="daraz-flash-left">
-              <span className="daraz-on-sale-text">On Sale Now</span>
+              <span className="daraz-on-sale-text">
+                <span className="giga-live-dot" aria-hidden="true" />
+                On Sale Now
+              </span>
               <div className="daraz-countdown">
                 <span className="daraz-ending-label">Ending in</span>
                 <span className="daraz-cd-box">{hours}</span>
