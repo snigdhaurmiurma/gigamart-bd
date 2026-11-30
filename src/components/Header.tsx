@@ -16,6 +16,7 @@ import {
   Phone,
   Trash2,
   Flame,
+  Heart,
 } from "lucide-react";
 import { CATEGORIES, formatBDT } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
@@ -27,6 +28,7 @@ export default function Header() {
     cart,
     cartCount,
     cartTotal,
+    wishlist,
     updateQuantity,
     removeFromCart,
     user,
@@ -211,14 +213,25 @@ export default function Header() {
               )}
             </div>
 
-            {/* Right Actions: Track, Account & Mini-Cart */}
+            {/* Right Actions: Wishlist, Track, Account & Mini-Cart */}
             <div className="header-actions">
+              <Link href="/wishlist" className="header-action-link hide-mobile" aria-label="Wishlist">
+                <span style={{ position: "relative", display: "inline-flex" }}>
+                  <Heart size={17} />
+                  {wishlist.length > 0 && (
+                    <span className="cart-badge" style={{ background: "#0e7a40" }}>
+                      {wishlist.length}
+                    </span>
+                  )}
+                </span>
+                <span>Wishlist</span>
+              </Link>
               <Link href="/order-track" className="header-action-link hide-mobile">
-                <Truck size={18} />
-                <span>Track Order</span>
+                <Truck size={17} />
+                <span>Track</span>
               </Link>
               <Link href="/login" className="header-action-link hide-mobile">
-                <User size={18} />
+                <User size={17} />
                 <span>{user ? user.name.split(" ")[0] : "Account"}</span>
               </Link>
 
@@ -325,14 +338,22 @@ export default function Header() {
                             <span className="bn">সর্বমোট:</span>
                             <span className="amount">{formatBDT(cartTotal)}</span>
                           </div>
-                          <Link
-                            href="/checkout"
-                            className="btn-primary bn"
-                            style={{ width: "100%" }}
-                            onClick={() => setMiniCartOpen(false)}
-                          >
-                            অর্ডার করুন →
-                          </Link>
+                          <div style={{ display: "grid", gridTemplateColumns: "1fr 1.3fr", gap: "8px" }}>
+                            <Link
+                              href="/cart"
+                              className="btn-outline"
+                              onClick={() => setMiniCartOpen(false)}
+                            >
+                              View Cart
+                            </Link>
+                            <Link
+                              href="/checkout"
+                              className="btn-primary bn"
+                              onClick={() => setMiniCartOpen(false)}
+                            >
+                              অর্ডার করুন →
+                            </Link>
+                          </div>
                         </div>
                       </>
                     )}

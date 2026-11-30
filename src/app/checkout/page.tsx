@@ -10,14 +10,32 @@ import {
   Trash2,
   Truck,
   ShoppingBag,
+  Printer,
+  ShieldCheck,
+  Loader2,
 } from "lucide-react";
-import { Order, formatBDT } from "@/data/catalog";
+import { COUPONS, Order, PaymentMethod, formatBDT } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
+import PaymentGatewayModal from "@/components/PaymentGatewayModal";
 
 const DELIVERY_ZONES = [
   { id: "inside-dhaka" as const, label: "Inside Dhaka (ঢাকার ভেতরে)", fee: 70, eta: "24 Hours" },
   { id: "sub-dhaka" as const, label: "Sub-Dhaka (সাভার, গাজীপুর, নারায়ণগঞ্জ)", fee: 100, eta: "24–48 Hours" },
   { id: "outside-dhaka" as const, label: "Outside Dhaka (সারা বাংলাদেশ)", fee: 130, eta: "48–72 Hours" },
+];
+
+const PAYMENT_OPTIONS: {
+  id: PaymentMethod;
+  title: string;
+  sub: string;
+  color: string;
+  badge: string;
+}[] = [
+  { id: "cod", title: "Cash on Delivery", sub: "পণ্য হাতে পেয়ে পেমেন্ট", color: "#111827", badge: "COD" },
+  { id: "bkash", title: "bKash Payment", sub: "Instant Mobile Gateway", color: "#e2136e", badge: "MFS" },
+  { id: "nagad", title: "Nagad Payment", sub: "Instant Mobile Gateway", color: "#ed1c24", badge: "MFS" },
+  { id: "rocket", title: "Rocket (DBBL)", sub: "Mobile Banking Gateway", color: "#8c3494", badge: "MFS" },
+  { id: "card", title: "Visa / Mastercard", sub: "SSLCommerz Secure Card", color: "#0e7a40", badge: "CARD" },
 ];
 
 export default function CheckoutPage() {
@@ -27,6 +45,7 @@ export default function CheckoutPage() {
     updateQuantity,
     removeFromCart,
     placeOrder,
+    addresses,
     user,
     showToast,
   } = useStore();
@@ -38,34 +57,57 @@ export default function CheckoutPage() {
   const [deliveryZone, setDeliveryZone] = useState<
     "inside-dhaka" | "sub-dhaka" | "outside-dhaka"
   >("inside-dhaka");
-  const [paymentMethod, setPaymentMethod] = useState<"cod" | "bkash" | "nagad">("cod");
-  const [trxId, setTrxId] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("bkash");
 
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [couponError, setCouponError] = useState<string>("");
   const [formError, setFormError] = useState<string>("");
+  const [initiatingPay, setInitiatingPay] = useState(false);
+
+  const [gatewaySession, setGatewaySession] = useState<{
+    sessionId: string;
+    method: "bkash" | "nagad" | "rocket" | "card";
+  } | null>(null);
+
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
 
   const selectedZoneObj =
     DELIVERY_ZONES.find((z) => z.id === deliveryZone) || DELIVERY_ZONES[0];
-  const deliveryCharge = cart.length > 0 ? selectedZoneObj.fee : 0;
-  const discountAmount = appliedCoupon === "GIGA10" ? Math.round(cartTotal * 0.1) : 0;
+
+  const activeCouponRule = COUPONS.find((c) => c.code === appliedCoupon);
+  const baseDelivery = cart.length > 0 ? selectedZoneObj.fee : 0;
+  const deliveryCharge = activeCouponRule?.type === "freeship" ? 0 : baseDelivery;
+
+  let discountAmount = 0;
+  if (activeCouponRule?.type === "percent") {
+    discountAmount = Math.round((cartTotal * activeCouponRule.value) / 100);
+  } else if (activeCouponRule?.type === "fixed") {
+    discountAmount = Math.min(cartTotal, activeCouponRule.value);
+  }
+
   const grandTotal = Math.max(0, cartTotal - discountAmount + deliveryCharge);
 
-  const handleApplyCoupon = () => {
-    const code = couponInput.trim().toUpperCase();
-    if (code === "GIGA10") {
-      setAppliedCoupon("GIGA10");
-      setCouponError("");
-      showToast("কুপন GIGA10 প্রয়োগ হয়েছে — ১০% ছাড়!");
-    } else {
+  const applyCouponCode = (rawCode: string) => {
+    const code = rawCode.trim().toUpperCase();
+    const rule = COUPONS.find((c) => c.code === code);
+    if (!rule) {
       setAppliedCoupon(null);
-      setCouponError("অবৈধ কুপন কোড! ১০% ছাড়ের জন্য GIGA10 ব্যবহার করুন।");
+      setCouponError("অবৈধ কুপন! GIGA10, WELCOME100 অথবা FREESHIP ব্যবহার করুন।");
+      return;
     }
+    if (rule.minSubtotal && cartTotal < rule.minSubtotal) {
+      setAppliedCoupon(null);
+      setCouponError(`এই কুপনের জন্য ন্যূনতম ${formatBDT(rule.minSubtotal)} অর্ডার প্রয়োজন।`);
+      return;
+    }
+    setAppliedCoupon(rule.code);
+    setCouponInput(rule.code);
+    setCouponError("");
+    showToast(`কুপন ${rule.code} প্রয়োগ হয়েছে — ${rule.label}!`);
   };
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) {
       setFormError("আপনার কার্টে কোনো পণ্য নেই।");
@@ -75,12 +117,73 @@ export default function CheckoutPage() {
       setFormError("অনুগ্রহ করে আপনার নাম, মোবাইল নম্বর এবং পূর্ণ ঠিকানা দিন।");
       return;
     }
-    if ((paymentMethod === "bkash" || paymentMethod === "nagad") && !trxId.trim()) {
-      setFormError("বিকাশ/নগদ পেমেন্টের জন্য Transaction ID (TrxID) লিখুন।");
+
+    setFormError("");
+
+    // Cash on Delivery completes immediately
+    if (paymentMethod === "cod") {
+      const order = placeOrder({
+        customerName: customerName.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        address: address.trim(),
+        deliveryZone,
+        deliveryCharge,
+        paymentMethod: "cod",
+        paymentStatus: "Pending COD",
+        couponCode: appliedCoupon || undefined,
+        discountAmount,
+      });
+      setConfirmedOrder(order);
       return;
     }
 
-    setFormError("");
+    // Online payment methods (bKash / Nagad / Rocket / SSLCommerz Card) initiate a real gateway session
+    setInitiatingPay(true);
+    try {
+      const res = await fetch("/api/payments/initiate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          method: paymentMethod,
+          amount: grandTotal,
+          customerName: customerName.trim(),
+          phone: phone.trim(),
+          email: email.trim() || undefined,
+          address: address.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setFormError(data.error || "পেমেন্ট গেটওয়ে শুরু করা যায়নি। আবার চেষ্টা করুন।");
+        setInitiatingPay(false);
+        return;
+      }
+
+      if (data.mode === "live_redirect" && data.gatewayUrl) {
+        window.location.assign(data.gatewayUrl);
+        return;
+      }
+
+      setGatewaySession({
+        sessionId: data.sessionId,
+        method: paymentMethod,
+      });
+    } catch {
+      setFormError("নেটওয়ার্ক ত্রুটি! অনুগ্রহ করে আবার চেষ্টা করুন।");
+    } finally {
+      setInitiatingPay(false);
+    }
+  };
+
+  const handlePaymentSuccess = ({
+    transactionId,
+    paidAt,
+  }: {
+    transactionId: string;
+    paidAt: string;
+  }) => {
+    if (!gatewaySession) return;
     const order = placeOrder({
       customerName: customerName.trim(),
       phone: phone.trim(),
@@ -88,21 +191,24 @@ export default function CheckoutPage() {
       address: address.trim(),
       deliveryZone,
       deliveryCharge,
-      paymentMethod,
-      trxId: trxId.trim() || undefined,
+      paymentMethod: gatewaySession.method,
+      paymentStatus: "Paid",
+      paidAt,
+      trxId: transactionId,
       couponCode: appliedCoupon || undefined,
       discountAmount,
     });
+    setGatewaySession(null);
     setConfirmedOrder(order);
   };
 
   if (confirmedOrder) {
     return (
-      <div className="container" style={{ padding: "40px 16px 64px", maxWidth: "740px" }}>
-        <div className="panel-card" style={{ textAlign: "center", padding: "36px 26px" }}>
-          <CheckCircle2 size={58} color="#0e7a40" style={{ margin: "0 auto 14px" }} />
-          <h1 className="bn" style={{ margin: "0 0 8px", fontSize: "26px" }}>
-            ধন্যবাদ! আপনার অর্ডার কনফার্ম হয়েছে
+      <div className="container" style={{ padding: "36px 14px 64px", maxWidth: "740px" }}>
+        <div className="panel-card" style={{ textAlign: "center", padding: "32px 24px" }}>
+          <CheckCircle2 size={56} color="#0e7a40" style={{ margin: "0 auto 12px" }} />
+          <h1 className="bn" style={{ margin: "0 0 6px", fontSize: "24px" }}>
+            ধন্যবাদ! আপনার অর্ডার সফলভাবে কনফার্ম হয়েছে
           </h1>
           <p style={{ color: "#4b5563", margin: "0 0 18px" }}>
             Order ID:{" "}
@@ -110,9 +216,9 @@ export default function CheckoutPage() {
               style={{
                 background: "#fff2ed",
                 color: "#f44e20",
-                padding: "4px 12px",
+                padding: "3px 12px",
                 borderRadius: "6px",
-                fontSize: "17px",
+                fontSize: "16px",
               }}
             >
               {confirmedOrder.id}
@@ -122,29 +228,62 @@ export default function CheckoutPage() {
             style={{
               background: "#f9fafb",
               border: "1px solid #e5e7eb",
-              borderRadius: "10px",
+              borderRadius: "8px",
               padding: "16px",
               textAlign: "left",
-              marginBottom: "22px",
-              fontSize: "14px",
+              marginBottom: "20px",
+              fontSize: "13.5px",
+              display: "grid",
+              gap: "5px",
             }}
           >
             <div><strong>Customer:</strong> {confirmedOrder.customerName} ({confirmedOrder.phone})</div>
             <div><strong>Address:</strong> {confirmedOrder.address}</div>
-            <div><strong>Payment:</strong> {confirmedOrder.paymentMethod.toUpperCase()}</div>
             <div>
-              <strong>Total Payable:</strong>{" "}
+              <strong>Payment:</strong>{" "}
+              <span style={{ textTransform: "uppercase", fontWeight: 700 }}>
+                {confirmedOrder.paymentMethod}
+              </span>{" "}
+              —{" "}
+              <span
+                style={{
+                  background: confirmedOrder.paymentStatus === "Paid" ? "#dcfce7" : "#fef3c7",
+                  color: confirmedOrder.paymentStatus === "Paid" ? "#166534" : "#92400e",
+                  padding: "2px 8px",
+                  borderRadius: "999px",
+                  fontSize: "11.5px",
+                  fontWeight: 700,
+                }}
+              >
+                {confirmedOrder.paymentStatus}
+              </span>
+            </div>
+            {confirmedOrder.trxId && (
+              <div>
+                <strong>Verified Transaction ID:</strong>{" "}
+                <span style={{ color: "#0e7a40", fontWeight: 700 }}>{confirmedOrder.trxId}</span>
+              </div>
+            )}
+            <div>
+              <strong>Total Amount:</strong>{" "}
               <span style={{ color: "#f44e20", fontWeight: 800 }}>
                 {formatBDT(confirmedOrder.total)}
               </span>
             </div>
           </div>
-          <div style={{ display: "flex", gap: "12px", justifyContent: "center", flexWrap: "wrap" }}>
+
+          <div style={{ display: "flex", gap: "10px", justifyContent: "center", flexWrap: "wrap" }}>
             <Link
               href={`/order-track?id=${encodeURIComponent(confirmedOrder.id)}`}
               className="btn-primary bn"
             >
               অর্ডার ট্র্যাক করুন (Track Order)
+            </Link>
+            <Link
+              href={`/invoice/${encodeURIComponent(confirmedOrder.id)}`}
+              className="btn-green"
+            >
+              <Printer size={15} /> Print / Download Invoice
             </Link>
             <Link href="/" className="btn-outline">
               Continue Shopping
@@ -156,21 +295,21 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="container" style={{ paddingTop: "20px" }}>
-      <h1 className="bn" style={{ margin: "0 0 6px", fontSize: "24px", fontWeight: 800 }}>
+    <div className="container" style={{ paddingTop: "18px" }}>
+      <h1 className="bn" style={{ margin: "0 0 4px", fontSize: "22px", fontWeight: 800 }}>
         চেকআউট — শিপিং এবং বিলিং তথ্য
       </h1>
-      <p style={{ margin: "0 0 22px", color: "#6b7280", fontSize: "14px" }}>
-        Complete your order in under 30 seconds. Use code <strong>GIGA10</strong> for 10% OFF.
+      <p style={{ margin: "0 0 18px", color: "#6b7280", fontSize: "13px" }}>
+        Pay instantly via <strong>bKash, Nagad, Rocket, Visa/Mastercard</strong>, or <strong>Cash on Delivery</strong>.
       </p>
 
       {cart.length === 0 ? (
-        <div className="panel-card" style={{ textAlign: "center", padding: "52px 20px", marginBottom: "48px" }}>
-          <ShoppingBag size={46} color="#9ca3af" style={{ margin: "0 auto 12px" }} />
+        <div className="panel-card" style={{ textAlign: "center", padding: "48px 20px", marginBottom: "48px" }}>
+          <ShoppingBag size={44} color="#9ca3af" style={{ margin: "0 auto 10px" }} />
           <h2 className="bn" style={{ justifyContent: "center" }}>
             আপনার শপিং কার্ট খালি!
           </h2>
-          <p style={{ color: "#6b7280", marginBottom: "20px" }}>
+          <p style={{ color: "#6b7280", marginBottom: "18px" }}>
             Add products from our catalog to proceed with checkout.
           </p>
           <Link href="/category/all" className="btn-primary bn">
@@ -179,13 +318,41 @@ export default function CheckoutPage() {
         </div>
       ) : (
         <form onSubmit={handleSubmitOrder} className="checkout-grid">
-          {/* Left: Shipping, Zone & Payment */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+          {/* Left: Shipping, Saved Addresses, Zone & Payment */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <div className="panel-card">
               <h2 className="bn">
-                <MapPin size={20} color="#f44e20" />
-                শিপিং এবং বিলিং তথ্য (Shipping & Billing Info)
+                <MapPin size={18} color="#f44e20" />
+                শিপিং এবং বিলিং তথ্য (Shipping &amp; Billing Info)
               </h2>
+
+              {/* Saved Addresses Quick Fill */}
+              {addresses.length > 0 && (
+                <div style={{ marginBottom: "14px" }}>
+                  <div style={{ fontSize: "12px", fontWeight: 700, color: "#4b5563", marginBottom: "6px" }}>
+                    Quick-Fill Saved Address:
+                  </div>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    {addresses.map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        className="btn-outline"
+                        style={{ fontSize: "11.5px", padding: "5px 10px" }}
+                        onClick={() => {
+                          setCustomerName(a.fullName);
+                          setPhone(a.phone);
+                          setAddress(a.address);
+                          setDeliveryZone(a.zone);
+                          showToast(`"${a.label}" ঠিকানা লোড হয়েছে!`);
+                        }}
+                      >
+                        {a.label} ({a.phone})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="form-grid-2">
                 <div className="form-group">
@@ -215,7 +382,7 @@ export default function CheckoutPage() {
               </div>
 
               <div className="form-group">
-                <label htmlFor="chk-email">Email (Optional)</label>
+                <label htmlFor="chk-email">Email (For Digital Invoice)</label>
                 <input
                   id="chk-email"
                   type="email"
@@ -226,11 +393,11 @@ export default function CheckoutPage() {
                 />
               </div>
 
-              <div className="form-group">
+              <div className="form-group" style={{ marginBottom: 0 }}>
                 <label htmlFor="chk-address" className="bn">সম্পূর্ণ ডেলিভারি ঠিকানা (Full Address) *</label>
                 <textarea
                   id="chk-address"
-                  rows={3}
+                  rows={2}
                   required
                   className="input-field"
                   placeholder="House #, Road #, Area / Thana, District..."
@@ -243,7 +410,7 @@ export default function CheckoutPage() {
             {/* Delivery Zone Selector */}
             <div className="panel-card">
               <h2 className="bn">
-                <Truck size={20} color="#0e7a40" />
+                <Truck size={18} color="#0e7a40" />
                 ডেলিভারি এরিয়া নির্বাচন করুন (Delivery Zone)
               </h2>
               <div className="radio-option-grid">
@@ -262,80 +429,69 @@ export default function CheckoutPage() {
                     />
                     <div className="radio-card-title bn">{zone.label}</div>
                     <div className="radio-card-sub">
-                      {formatBDT(zone.fee)} · {zone.eta}
+                      {activeCouponRule?.type === "freeship" ? "FREE" : formatBDT(zone.fee)} · {zone.eta}
                     </div>
                   </label>
                 ))}
               </div>
             </div>
 
-            {/* Payment Method */}
+            {/* Workable 5-Method Payment Gateway Selector */}
             <div className="panel-card">
               <h2 className="bn">
-                <CreditCard size={20} color="#f44e20" />
-                পেমেন্ট মেথড (Payment Method)
+                <CreditCard size={18} color="#f44e20" />
+                পেমেন্ট মেথড নির্বাচন করুন (Workable Payment Gateways)
               </h2>
-              <div className="radio-option-grid">
-                <label className={`radio-card ${paymentMethod === "cod" ? "selected" : ""}`}>
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    checked={paymentMethod === "cod"}
-                    onChange={() => setPaymentMethod("cod")}
-                    style={{ display: "none" }}
-                  />
-                  <div className="radio-card-title">Cash on Delivery</div>
-                  <div className="radio-card-sub bn">পণ্য হাতে পেয়ে পেমেন্ট</div>
-                </label>
-
-                <label className={`radio-card ${paymentMethod === "bkash" ? "selected" : ""}`}>
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    checked={paymentMethod === "bkash"}
-                    onChange={() => setPaymentMethod("bkash")}
-                    style={{ display: "none" }}
-                  />
-                  <div className="radio-card-title" style={{ color: "#db2777" }}>bKash Payment</div>
-                  <div className="radio-card-sub">Merchant: 01711-000000</div>
-                </label>
-
-                <label className={`radio-card ${paymentMethod === "nagad" ? "selected" : ""}`}>
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    checked={paymentMethod === "nagad"}
-                    onChange={() => setPaymentMethod("nagad")}
-                    style={{ display: "none" }}
-                  />
-                  <div className="radio-card-title" style={{ color: "#ea580c" }}>Nagad Payment</div>
-                  <div className="radio-card-sub">Merchant: 01811-000000</div>
-                </label>
-              </div>
-
-              {(paymentMethod === "bkash" || paymentMethod === "nagad") && (
-                <div className="form-group" style={{ marginTop: "14px", marginBottom: 0 }}>
-                  <label htmlFor="chk-trxid">
-                    {paymentMethod === "bkash" ? "bKash" : "Nagad"} Transaction ID (TrxID) *
+              <div className="payment-methods-grid">
+                {PAYMENT_OPTIONS.map((opt) => (
+                  <label
+                    key={opt.id}
+                    className={`radio-card ${paymentMethod === opt.id ? "selected" : ""}`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      checked={paymentMethod === opt.id}
+                      onChange={() => setPaymentMethod(opt.id)}
+                      style={{ display: "none" }}
+                    />
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "3px" }}>
+                      <span className="radio-card-title" style={{ color: opt.color }}>
+                        {opt.title}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "9.5px",
+                          fontWeight: 800,
+                          padding: "1px 5px",
+                          borderRadius: "3px",
+                          background: "#f3f4f6",
+                          color: opt.color,
+                        }}
+                      >
+                        {opt.badge}
+                      </span>
+                    </div>
+                    <div className="bn" style={{ fontSize: "11px", color: "#6b7280" }}>
+                      {opt.sub}
+                    </div>
                   </label>
-                  <input
-                    id="chk-trxid"
-                    type="text"
-                    className="input-field"
-                    placeholder="e.g. BKX9845120A"
-                    value={trxId}
-                    onChange={(e) => setTrxId(e.target.value)}
-                  />
-                </div>
-              )}
+                ))}
+              </div>
+              <div style={{ marginTop: "10px", fontSize: "11.5px", color: "#4b5563", display: "flex", alignItems: "center", gap: "6px" }}>
+                <ShieldCheck size={14} color="#0e7a40" />
+                {paymentMethod === "cod"
+                  ? "Inspect your parcel upon delivery and pay in cash to the rider."
+                  : "Clicking the button on the right launches the live secure payment verification window."}
+              </div>
             </div>
           </div>
 
-          {/* Right: Order Summary & Coupon */}
-          <div className="panel-card" style={{ position: "sticky", top: "120px" }}>
+          {/* Right: Order Summary & Coupons */}
+          <div className="panel-card" style={{ position: "sticky", top: "110px" }}>
             <h2 className="bn">অর্ডার সামারি (Order Summary)</h2>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginBottom: "16px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "14px" }}>
               {cart.map((item) => (
                 <div
                   key={`${item.productId}-${item.variant}`}
@@ -343,7 +499,7 @@ export default function CheckoutPage() {
                     display: "flex",
                     alignItems: "center",
                     gap: "10px",
-                    paddingBottom: "10px",
+                    paddingBottom: "8px",
                     borderBottom: "1px solid #f3f4f6",
                   }}
                 >
@@ -351,17 +507,17 @@ export default function CheckoutPage() {
                     src={item.image}
                     alt={item.title}
                     style={{
-                      width: "52px",
-                      height: "52px",
-                      borderRadius: "6px",
+                      width: "46px",
+                      height: "46px",
+                      borderRadius: "5px",
                       border: "1px solid #e5e7eb",
                       objectFit: "contain",
                       flexShrink: 0,
                     }}
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: "13px", fontWeight: 600 }}>{item.title}</div>
-                    <div style={{ fontSize: "11.5px", color: "#6b7280" }}>{item.variant}</div>
+                    <div style={{ fontSize: "12.5px", fontWeight: 600 }}>{item.title}</div>
+                    <div style={{ fontSize: "11px", color: "#6b7280" }}>{item.variant}</div>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "4px" }}>
                       <div className="qty-mini">
                         <button
@@ -382,7 +538,7 @@ export default function CheckoutPage() {
                           +
                         </button>
                       </div>
-                      <strong style={{ color: "#f44e20", fontSize: "13.5px" }}>
+                      <strong style={{ color: "#f44e20", fontSize: "13px" }}>
                         {formatBDT(item.price * item.quantity)}
                       </strong>
                     </div>
@@ -393,24 +549,24 @@ export default function CheckoutPage() {
                     style={{ border: "none", background: "transparent", color: "#9ca3af", cursor: "pointer" }}
                     aria-label="Remove item"
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}
             </div>
 
-            {/* Coupon Code Input */}
-            <div style={{ marginBottom: "16px" }}>
-              <label style={{ fontSize: "12.5px", fontWeight: 700, display: "flex", alignItems: "center", gap: "5px", marginBottom: "6px" }}>
-                <Tag size={14} color="#0e7a40" />
-                Coupon Code (Try: GIGA10)
+            {/* Coupon Code Input + 1-Click Chips */}
+            <div style={{ marginBottom: "14px" }}>
+              <label style={{ fontSize: "12px", fontWeight: 700, display: "flex", alignItems: "center", gap: "5px", marginBottom: "5px" }}>
+                <Tag size={13} color="#0e7a40" />
+                Promo Coupon
               </label>
-              <div style={{ display: "flex", gap: "8px" }}>
+              <div style={{ display: "flex", gap: "6px" }}>
                 <input
                   id="checkout-coupon-input"
                   type="text"
                   className="input-field"
-                  placeholder="Enter GIGA10"
+                  placeholder="GIGA10 / WELCOME100 / FREESHIP"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
                 />
@@ -418,47 +574,63 @@ export default function CheckoutPage() {
                   type="button"
                   id="checkout-apply-coupon"
                   className="btn-green"
-                  style={{ whiteSpace: "nowrap", padding: "9px 14px" }}
-                  onClick={handleApplyCoupon}
+                  style={{ whiteSpace: "nowrap", padding: "7px 12px" }}
+                  onClick={() => applyCouponCode(couponInput)}
                 >
                   Apply
                 </button>
               </div>
-              {appliedCoupon && (
-                <div style={{ color: "#0e7a40", fontSize: "12.5px", fontWeight: 600, marginTop: "6px" }}>
-                  ✓ Coupon {appliedCoupon} applied (10% OFF)!
-                </div>
-              )}
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "6px" }}>
+                {COUPONS.map((c) => (
+                  <button
+                    key={c.code}
+                    type="button"
+                    onClick={() => applyCouponCode(c.code)}
+                    style={{
+                      fontSize: "10.5px",
+                      fontWeight: 700,
+                      border: "1px dashed #0e7a40",
+                      background: appliedCoupon === c.code ? "#0e7a40" : "#ebf7f0",
+                      color: appliedCoupon === c.code ? "#fff" : "#0e7a40",
+                      borderRadius: "4px",
+                      padding: "2px 7px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {c.code}
+                  </button>
+                ))}
+              </div>
               {couponError && (
-                <div className="bn" style={{ color: "#dc2626", fontSize: "12.5px", marginTop: "6px" }}>
+                <div className="bn" style={{ color: "#dc2626", fontSize: "12px", marginTop: "5px" }}>
                   {couponError}
                 </div>
               )}
             </div>
 
             {/* Totals Breakdown */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px", fontSize: "14px", borderTop: "1px solid #e5e7eb", paddingTop: "14px", marginBottom: "16px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "7px", fontSize: "13.5px", borderTop: "1px solid #e5e7eb", paddingTop: "12px", marginBottom: "14px" }}>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>Subtotal</span>
                 <strong>{formatBDT(cartTotal)}</strong>
               </div>
               {discountAmount > 0 && (
                 <div style={{ display: "flex", justifyContent: "space-between", color: "#0e7a40" }}>
-                  <span>Coupon Discount (GIGA10)</span>
+                  <span>Coupon ({appliedCoupon})</span>
                   <strong>-{formatBDT(discountAmount)}</strong>
                 </div>
               )}
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>Delivery ({selectedZoneObj.id.replace("-", " ")})</span>
-                <strong>{formatBDT(deliveryCharge)}</strong>
+                <strong>{deliveryCharge === 0 ? "FREE" : formatBDT(deliveryCharge)}</strong>
               </div>
               <div
                 style={{
                   display: "flex",
                   justifyContent: "space-between",
                   borderTop: "1px solid #e5e7eb",
-                  paddingTop: "10px",
-                  fontSize: "18px",
+                  paddingTop: "9px",
+                  fontSize: "17px",
                   fontWeight: 800,
                 }}
               >
@@ -467,33 +639,42 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-            {formError && (
-              <div
-                className="bn"
-                style={{
-                  background: "#fef2f2",
-                  border: "1px solid #fecaca",
-                  color: "#b91c1c",
-                  padding: "10px 12px",
-                  borderRadius: "7px",
-                  fontSize: "13px",
-                  marginBottom: "14px",
-                }}
-              >
-                {formError}
-              </div>
-            )}
+            {formError && <div className="payment-error-box bn">{formError}</div>}
 
             <button
               type="submit"
               id="checkout-confirm-btn"
+              disabled={initiatingPay}
               className="btn-primary bn"
-              style={{ width: "100%", padding: "13px 20px", fontSize: "16px" }}
+              style={{ width: "100%", padding: "11px 18px", fontSize: "15px" }}
             >
-              অর্ডার কনফার্ম করুন ({formatBDT(grandTotal)})
+              {initiatingPay ? (
+                <>
+                  <Loader2 size={16} className="spin-icon" /> Connecting Gateway...
+                </>
+              ) : paymentMethod === "cod" ? (
+                <>অর্ডার কনফার্ম করুন ({formatBDT(grandTotal)})</>
+              ) : (
+                <>
+                  Pay {formatBDT(grandTotal)} via {paymentMethod.toUpperCase()} →
+                </>
+              )}
             </button>
           </div>
         </form>
+      )}
+
+      {/* Live Interactive Payment Gateway Modal (bKash / Nagad / Rocket / SSLCommerz Card) */}
+      {gatewaySession && (
+        <PaymentGatewayModal
+          method={gatewaySession.method}
+          amount={grandTotal}
+          sessionId={gatewaySession.sessionId}
+          customerName={customerName}
+          defaultPhone={phone}
+          onSuccess={handlePaymentSuccess}
+          onClose={() => setGatewaySession(null)}
+        />
       )}
     </div>
   );

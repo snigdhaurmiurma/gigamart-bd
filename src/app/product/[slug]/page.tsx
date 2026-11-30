@@ -11,6 +11,8 @@ import {
   RotateCcw,
   CheckCircle2,
   Phone,
+  Heart,
+  MessageSquarePlus,
 } from "lucide-react";
 import { CATEGORIES, formatBDT } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
@@ -19,11 +21,22 @@ import ProductCard from "@/components/ProductCard";
 export default function ProductDetailPage() {
   const params = useParams<{ slug: string }>();
   const router = useRouter();
-  const { products, addToCart } = useStore();
+  const {
+    products,
+    addToCart,
+    toggleWishlist,
+    isWishlisted,
+    getProductReviews,
+    addProductReview,
+    user,
+  } = useStore();
 
   const product = products.find((p) => p.slug === params?.slug);
   const [chosenVariant, setChosenVariant] = useState<string>("");
   const [quantity, setQuantity] = useState<number>(1);
+  const [reviewAuthor, setReviewAuthor] = useState(user?.name || "");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
 
   if (!product) {
     return (
@@ -47,13 +60,23 @@ export default function ProductDetailPage() {
   const category = CATEGORIES.find((c) => c.slug === product.categorySlug);
   const related = products
     .filter((p) => p.categorySlug === product.categorySlug && p.id !== product.id)
-    .slice(0, 4);
-
+    .slice(0, 5);
+  const productReviews = getProductReviews(product.id);
+  const wishlisted = isWishlisted(product.id);
+  const outOfStock = product.stock <= 0;
   const savings = Math.max(0, product.oldPrice - product.price);
 
   const handleOrderNow = () => {
+    if (outOfStock) return;
     addToCart(product, selectedVariant, quantity);
     router.push("/checkout");
+  };
+
+  const handleSubmitReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewComment.trim()) return;
+    addProductReview(product.id, reviewAuthor || "Customer", reviewRating, reviewComment);
+    setReviewComment("");
   };
 
   return (
@@ -74,7 +97,7 @@ export default function ProductDetailPage() {
       <div className="pdp-card">
         <div className="pdp-gallery">
           {product.discountPercent > 0 && (
-            <span className="discount-badge" style={{ fontSize: "13px", padding: "5px 11px" }}>
+            <span className="discount-badge" style={{ fontSize: "12px", padding: "4px 10px" }}>
               -{product.discountPercent}% OFF
             </span>
           )}
@@ -88,17 +111,25 @@ export default function ProductDetailPage() {
           <h1 className="pdp-title">{product.title}</h1>
           <p className="pdp-bn-title bn">{product.bnTitle}</p>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap", fontSize: "13.5px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap", fontSize: "13px" }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontWeight: 700 }}>
-              <Star size={16} fill="#f59e0b" color="#f59e0b" />
+              <Star size={15} fill="#f59e0b" color="#f59e0b" />
               {product.rating.toFixed(1)}
               <span style={{ color: "#6b7280", fontWeight: 500 }}>
-                ({product.reviews} Reviews)
+                ({product.reviews} Ratings)
               </span>
             </span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", color: "#0e7a40", fontWeight: 600 }}>
-              <CheckCircle2 size={16} />
-              In Stock ({product.stock} available)
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                color: outOfStock ? "#dc2626" : "#0e7a40",
+                fontWeight: 600,
+              }}
+            >
+              <CheckCircle2 size={15} />
+              {outOfStock ? "Out of Stock" : `In Stock (${product.stock} available)`}
             </span>
           </div>
 
@@ -114,8 +145,8 @@ export default function ProductDetailPage() {
 
           {/* Variants Selector */}
           {product.variants.length > 0 && (
-            <div style={{ marginBottom: "18px" }}>
-              <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#374151" }}>
+            <div style={{ marginBottom: "16px" }}>
+              <div style={{ fontSize: "13px", fontWeight: 700, color: "#374151" }}>
                 Select Variant / Size: <span style={{ color: "#f44e20" }}>{selectedVariant}</span>
               </div>
               <div className="variant-pills">
@@ -133,7 +164,7 @@ export default function ProductDetailPage() {
             </div>
           )}
 
-          {/* Quantity + Order Now + Add to Cart */}
+          {/* Quantity + Order Now + Add to Cart + Wishlist */}
           <div className="pdp-buy-row">
             <div className="qty-stepper" aria-label="Quantity selector">
               <button
@@ -146,7 +177,7 @@ export default function ProductDetailPage() {
               <span>{quantity}</span>
               <button
                 type="button"
-                onClick={() => setQuantity((q) => Math.min(product.stock, q + 1))}
+                onClick={() => setQuantity((q) => Math.min(Math.max(1, product.stock), q + 1))}
                 aria-label="Increase quantity"
               >
                 +
@@ -156,73 +187,87 @@ export default function ProductDetailPage() {
             <button
               type="button"
               id="pdp-order-now-btn"
+              disabled={outOfStock}
               className="btn-primary bn"
-              style={{ flex: "1", minWidth: "170px", padding: "12px 24px", fontSize: "15.5px" }}
+              style={{ flex: "1", minWidth: "160px", padding: "10px 20px", fontSize: "14.5px" }}
               onClick={handleOrderNow}
             >
-              অর্ডার করুন (Order Now)
+              {outOfStock ? "স্টক আউট" : "অর্ডার করুন (Order Now)"}
             </button>
 
             <button
               type="button"
               id="pdp-add-cart-btn"
+              disabled={outOfStock}
               className="btn-green bn"
-              style={{ padding: "12px 20px", fontSize: "14.5px" }}
+              style={{ padding: "10px 18px", fontSize: "13.5px" }}
               onClick={() => addToCart(product, selectedVariant, quantity)}
             >
-              <ShoppingCart size={18} />
+              <ShoppingCart size={16} />
               কার্টে যোগ করুন
+            </button>
+
+            <button
+              type="button"
+              className="btn-outline"
+              aria-label="Save to wishlist"
+              onClick={() => toggleWishlist(product.id)}
+              style={{
+                padding: "9px 12px",
+                color: wishlisted ? "#e11d48" : undefined,
+                borderColor: wishlisted ? "#fda4af" : undefined,
+              }}
+            >
+              <Heart size={17} fill={wishlisted ? "#e11d48" : "none"} />
             </button>
           </div>
 
-          {/* Hotline Quick Order Banner */}
           <div
             style={{
               background: "#f0fdf4",
               border: "1px dashed #0e7a40",
-              borderRadius: "8px",
-              padding: "10px 14px",
-              marginBottom: "18px",
+              borderRadius: "7px",
+              padding: "9px 12px",
+              marginBottom: "14px",
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
               flexWrap: "wrap",
               gap: "8px",
-              fontSize: "13px",
+              fontSize: "12.5px",
             }}
           >
             <span className="bn" style={{ fontWeight: 600, color: "#065f46" }}>
-              ফোনে অর্ডার করতে কল করুন: <strong>09612-444262</strong>
+              ফোনে অর্ডার করতে কল করুন: <strong>09612-444262</strong> · bKash, Nagad, Card &amp; COD Available
             </span>
             <a
               href="tel:+8809612444262"
-              style={{ display: "inline-flex", alignItems: "center", gap: "5px", color: "#0e7a40", fontWeight: 700 }}
+              style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "#0e7a40", fontWeight: 700 }}
             >
-              <Phone size={14} /> Call Now
+              <Phone size={13} /> Call Now
             </a>
           </div>
 
-          {/* Delivery Info Summary */}
           <div className="pdp-delivery-info">
             <div style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
-              <Truck size={18} color="#f44e20" style={{ flexShrink: 0 }} />
+              <Truck size={17} color="#f44e20" style={{ flexShrink: 0 }} />
               <div>
                 <strong>Fast Delivery</strong>
                 <div style={{ color: "#6b7280" }}>Dhaka ৳70 · Sub ৳100 · BD ৳130</div>
               </div>
             </div>
             <div style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
-              <ShieldCheck size={18} color="#0e7a40" style={{ flexShrink: 0 }} />
+              <ShieldCheck size={17} color="#0e7a40" style={{ flexShrink: 0 }} />
               <div>
                 <strong>100% Authentic</strong>
                 <div style={{ color: "#6b7280" }}>Verified {product.brand} Stock</div>
               </div>
             </div>
             <div style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
-              <RotateCcw size={18} color="#f44e20" style={{ flexShrink: 0 }} />
+              <RotateCcw size={17} color="#f44e20" style={{ flexShrink: 0 }} />
               <div>
                 <strong>7-Day Return</strong>
-                <div style={{ color: "#6b7280" }}>Cash on Delivery Supported</div>
+                <div style={{ color: "#6b7280" }}>Instant Replacement</div>
               </div>
             </div>
           </div>
@@ -230,12 +275,12 @@ export default function ProductDetailPage() {
       </div>
 
       {/* Product Description & Specifications Table */}
-      <div className="panel-card" style={{ marginBottom: "28px" }}>
-        <h2>Product Overview & Specifications</h2>
-        <p style={{ color: "#374151", fontSize: "14.5px", margin: "0 0 8px" }}>
+      <div className="panel-card" style={{ marginBottom: "20px" }}>
+        <h2>Product Overview &amp; Specifications</h2>
+        <p style={{ color: "#374151", fontSize: "13.8px", margin: "0 0 6px" }}>
           {product.description}
         </p>
-        <p className="bn" style={{ color: "#4b5563", fontSize: "14.5px", margin: "0 0 18px" }}>
+        <p className="bn" style={{ color: "#4b5563", fontSize: "13.8px", margin: "0 0 14px" }}>
           {product.bnDescription}
         </p>
 
@@ -249,6 +294,111 @@ export default function ProductDetailPage() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      {/* Interactive Customer Reviews & Rating Submission */}
+      <div className="panel-card" style={{ marginBottom: "24px" }}>
+        <h2>
+          <MessageSquarePlus size={18} color="#f44e20" />
+          Customer Reviews &amp; Ratings ({productReviews.length} written · {product.rating.toFixed(1)}★)
+        </h2>
+
+        <div className="checkout-grid" style={{ marginBottom: 0 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            {productReviews.length === 0 ? (
+              <p className="bn" style={{ color: "#6b7280", fontSize: "13.5px", margin: 0 }}>
+                এই পণ্যটির এখনো কোনো লিখিত রিভিউ নেই। প্রথম রিভিউটি আপনিই লিখুন!
+              </p>
+            ) : (
+              productReviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  style={{
+                    border: "1px solid #e5e7eb",
+                    borderRadius: "8px",
+                    padding: "12px 14px",
+                    background: "#fafafa",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                    <strong style={{ fontSize: "13.5px" }}>
+                      {rev.author}{" "}
+                      {rev.verifiedPurchase && (
+                        <span style={{ fontSize: "10.5px", color: "#0e7a40", fontWeight: 700 }}>
+                          ✓ Verified
+                        </span>
+                      )}
+                    </strong>
+                    <span style={{ display: "inline-flex", gap: "2px" }}>
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <Star
+                          key={i}
+                          size={12}
+                          fill={i < rev.rating ? "#f59e0b" : "none"}
+                          color="#f59e0b"
+                        />
+                      ))}
+                    </span>
+                  </div>
+                  <p className="bn" style={{ margin: 0, fontSize: "13px", color: "#374151" }}>
+                    {rev.comment}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+
+          <form onSubmit={handleSubmitReview} style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: "8px", padding: "14px" }}>
+            <h3 style={{ margin: "0 0 10px", fontSize: "14.5px" }}>Write a Review</h3>
+            <div className="form-group">
+              <label>Your Rating</label>
+              <div style={{ display: "flex", gap: "6px" }}>
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    style={{ border: "none", background: "transparent", cursor: "pointer", padding: "2px" }}
+                    aria-label={`Rate ${star} stars`}
+                  >
+                    <Star
+                      size={22}
+                      fill={star <= reviewRating ? "#f59e0b" : "none"}
+                      color="#f59e0b"
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="form-group">
+              <label htmlFor="rev-name">Your Name</label>
+              <input
+                id="rev-name"
+                type="text"
+                required
+                className="input-field"
+                placeholder="e.g. Arif Hossain"
+                value={reviewAuthor}
+                onChange={(e) => setReviewAuthor(e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="rev-comment">Review Comment</label>
+              <textarea
+                id="rev-comment"
+                rows={3}
+                required
+                className="input-field bn"
+                placeholder="Share your experience with this product..."
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+              />
+            </div>
+            <button type="submit" className="btn-primary">
+              Submit Review
+            </button>
+          </form>
+        </div>
       </div>
 
       {/* Related Products */}

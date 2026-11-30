@@ -5,6 +5,7 @@ import { StoreProvider } from "@/context/StoreContext";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import ToastBanner from "@/components/ToastBanner";
+import QuickViewModal from "@/components/QuickViewModal";
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -38,6 +39,7 @@ export default function RootLayout({
           <Header />
           <main>{children}</main>
           <Footer />
+          <QuickViewModal />
           <ToastBanner />
         </StoreProvider>
       </body>

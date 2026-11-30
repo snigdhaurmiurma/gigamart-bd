@@ -59,6 +59,42 @@ export type OrderStatus =
   | "Delivered"
   | "Cancelled";
 
+export type PaymentMethod = "cod" | "bkash" | "nagad" | "rocket" | "card";
+export type PaymentStatus = "Paid" | "Pending COD" | "Refunded";
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  author: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  verifiedPurchase?: boolean;
+}
+
+export interface SavedAddress {
+  id: string;
+  label: string;
+  fullName: string;
+  phone: string;
+  address: string;
+  zone: "inside-dhaka" | "sub-dhaka" | "outside-dhaka";
+}
+
+export interface CouponRule {
+  code: string;
+  label: string;
+  type: "percent" | "fixed" | "freeship";
+  value: number;
+  minSubtotal?: number;
+}
+
+export const COUPONS: CouponRule[] = [
+  { code: "GIGA10", label: "10% OFF on any order", type: "percent", value: 10 },
+  { code: "WELCOME100", label: "৳100 OFF on orders over ৳500", type: "fixed", value: 100, minSubtotal: 500 },
+  { code: "FREESHIP", label: "Free Delivery anywhere in BD", type: "freeship", value: 0 },
+];
+
 export interface Order {
   id: string;
   createdAt: string;
@@ -68,7 +104,9 @@ export interface Order {
   address: string;
   deliveryZone: "inside-dhaka" | "sub-dhaka" | "outside-dhaka";
   deliveryCharge: number;
-  paymentMethod: "cod" | "bkash" | "nagad";
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  paidAt?: string;
   trxId?: string;
   couponCode?: string;
   discountAmount: number;
@@ -1571,6 +1609,8 @@ export const INITIAL_ORDERS: Order[] = [
     deliveryZone: "inside-dhaka",
     deliveryCharge: 70,
     paymentMethod: "bkash",
+    paymentStatus: "Paid",
+    paidAt: "2026-11-28T10:15:12Z",
     trxId: "BKX9845120A",
     couponCode: "GIGA10",
     discountAmount: 159,
@@ -1625,6 +1665,8 @@ export const INITIAL_ORDERS: Order[] = [
     deliveryZone: "inside-dhaka",
     deliveryCharge: 70,
     paymentMethod: "cod",
+    paymentStatus: "Paid",
+    paidAt: "2026-11-30T09:10:00Z",
     discountAmount: 0,
     subtotal: 2490,
     total: 2560,
@@ -1653,6 +1695,8 @@ export const INITIAL_ORDERS: Order[] = [
     deliveryZone: "outside-dhaka",
     deliveryCharge: 130,
     paymentMethod: "nagad",
+    paymentStatus: "Paid",
+    paidAt: "2026-11-30T06:40:21Z",
     trxId: "NGD7712045C",
     discountAmount: 0,
     subtotal: 23500,
@@ -1672,6 +1716,45 @@ export const INITIAL_ORDERS: Order[] = [
         quantity: 1,
       },
     ],
+  },
+];
+
+export const INITIAL_REVIEWS: ProductReview[] = [
+  {
+    id: "rev-1",
+    productId: "gm-101",
+    author: "Farhana Rahman",
+    rating: 5,
+    comment: "১০০% আসল সিলড জার পেয়েছি। ঢাকায় ১৮ ঘণ্টার মধ্যে ডেলিভারি দিয়েছে!",
+    createdAt: "2026-11-26T09:15:00Z",
+    verifiedPurchase: true,
+  },
+  {
+    id: "rev-2",
+    productId: "gm-901",
+    author: "Kamrul Islam",
+    rating: 5,
+    comment: "Pure raw Sundarban honey aroma — tested at home, genuinely authentic.",
+    createdAt: "2026-11-27T14:20:00Z",
+    verifiedPurchase: true,
+  },
+  {
+    id: "rev-3",
+    productId: "gm-601",
+    author: "Samiul Haque",
+    rating: 5,
+    comment: "Zero dead pixels, smooth 180Hz display, and sealed official Gigabyte warranty card included.",
+    createdAt: "2026-11-28T18:05:00Z",
+    verifiedPurchase: true,
+  },
+  {
+    id: "rev-4",
+    productId: "gm-801",
+    author: "Nusrat Jahan",
+    rating: 5,
+    comment: "Super comfortable Bata North Star sneakers, exact EU sizing!",
+    createdAt: "2026-11-29T16:40:00Z",
+    verifiedPurchase: true,
   },
 ];
 

@@ -5,9 +5,14 @@ import {
   CartItem,
   INITIAL_ORDERS,
   INITIAL_PRODUCTS,
+  INITIAL_REVIEWS,
   Order,
   OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
   Product,
+  ProductReview,
+  SavedAddress,
 } from "@/data/catalog";
 
 export interface UserProfile {
@@ -23,7 +28,9 @@ interface PlaceOrderPayload {
   address: string;
   deliveryZone: "inside-dhaka" | "sub-dhaka" | "outside-dhaka";
   deliveryCharge: number;
-  paymentMethod: "cod" | "bkash" | "nagad";
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  paidAt?: string;
   trxId?: string;
   couponCode?: string;
   discountAmount: number;
@@ -32,6 +39,7 @@ interface PlaceOrderPayload {
 interface StoreContextType {
   products: Product[];
   addProduct: (product: Omit<Product, "id">) => void;
+  updateProduct: (id: string, patch: Partial<Product>) => void;
   deleteProduct: (id: string) => void;
 
   cart: CartItem[];
@@ -42,10 +50,26 @@ interface StoreContextType {
   updateQuantity: (productId: string, variant: string, quantity: number) => void;
   clearCart: () => void;
 
+  wishlist: string[];
+  toggleWishlist: (productId: string) => void;
+  isWishlisted: (productId: string) => boolean;
+
+  reviews: ProductReview[];
+  getProductReviews: (productId: string) => ProductReview[];
+  addProductReview: (productId: string, author: string, rating: number, comment: string) => void;
+
+  addresses: SavedAddress[];
+  addAddress: (addr: Omit<SavedAddress, "id">) => void;
+  deleteAddress: (id: string) => void;
+
   orders: Order[];
   placeOrder: (payload: PlaceOrderPayload) => Order;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  cancelOrder: (orderId: string) => void;
   findOrderById: (orderId: string) => Order | undefined;
+
+  quickViewProduct: Product | null;
+  setQuickViewProduct: (product: Product | null) => void;
 
   user: UserProfile | null;
   loginUser: (profile: UserProfile) => void;
@@ -61,17 +85,35 @@ interface StoreContextType {
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
-  CART: "gigamart_bd_cart_v1",
+  CART: "gigamart_bd_cart_v2",
   PRODUCTS: "gigamart_bd_products_v2",
-  ORDERS: "gigamart_bd_orders_v1",
-  USER: "gigamart_bd_user_v1",
+  ORDERS: "gigamart_bd_orders_v2",
+  USER: "gigamart_bd_user_v2",
+  WISHLIST: "gigamart_bd_wishlist_v2",
+  REVIEWS: "gigamart_bd_reviews_v2",
+  ADDRESSES: "gigamart_bd_addresses_v2",
 };
+
+const DEFAULT_ADDRESSES: SavedAddress[] = [
+  {
+    id: "addr-1",
+    label: "Home (Dhaka)",
+    fullName: "Tanvir Ahmed",
+    phone: "01711-223344",
+    address: "House 14, Road 7, Dhanmondi, Dhaka-1209",
+    zone: "inside-dhaka",
+  },
+];
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
+  const [wishlist, setWishlist] = useState<string[]>([]);
+  const [reviews, setReviews] = useState<ProductReview[]>(INITIAL_REVIEWS);
+  const [addresses, setAddresses] = useState<SavedAddress[]>(DEFAULT_ADDRESSES);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -96,10 +138,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (Array.isArray(parsed) && parsed.length > 0) setOrders(parsed);
         }
 
+        const savedWishlist = localStorage.getItem(STORAGE_KEYS.WISHLIST);
+        if (savedWishlist) setWishlist(JSON.parse(savedWishlist));
+
+        const savedReviews = localStorage.getItem(STORAGE_KEYS.REVIEWS);
+        if (savedReviews) {
+          const parsed = JSON.parse(savedReviews);
+          if (Array.isArray(parsed) && parsed.length > 0) setReviews(parsed);
+        }
+
+        const savedAddresses = localStorage.getItem(STORAGE_KEYS.ADDRESSES);
+        if (savedAddresses) {
+          const parsed = JSON.parse(savedAddresses);
+          if (Array.isArray(parsed)) setAddresses(parsed);
+        }
+
         const savedUser = localStorage.getItem(STORAGE_KEYS.USER);
         if (savedUser) setUser(JSON.parse(savedUser));
       } catch {
-        // Fallback to initial seeded state if storage is unavailable
+        // Fallback safely if localStorage is unavailable
       }
       setHydrated(true);
     });
@@ -112,33 +169,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_KEYS.CART, JSON.stringify(cart));
-    } catch {}
-  }, [cart, hydrated]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
       localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
-    } catch {}
-  }, [products, hydrated]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
       localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
-    } catch {}
-  }, [orders, hydrated]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
+      localStorage.setItem(STORAGE_KEYS.WISHLIST, JSON.stringify(wishlist));
+      localStorage.setItem(STORAGE_KEYS.REVIEWS, JSON.stringify(reviews));
+      localStorage.setItem(STORAGE_KEYS.ADDRESSES, JSON.stringify(addresses));
       if (user) {
         localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
       } else {
         localStorage.removeItem(STORAGE_KEYS.USER);
       }
     } catch {}
-  }, [user, hydrated]);
+  }, [cart, products, orders, wishlist, reviews, addresses, user, hydrated]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -152,6 +194,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addToCart = useCallback(
     (product: Product, variant?: string, quantity = 1) => {
+      if (product.stock <= 0) {
+        showToast("দুঃখিত, এই পণ্যটি বর্তমানে স্টক আউট।");
+        return;
+      }
       const chosenVariant = variant || product.variants[0] || "Standard";
       setCart((prev) => {
         const idx = prev.findIndex(
@@ -159,10 +205,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         );
         if (idx > -1) {
           const updated = [...prev];
-          updated[idx] = {
-            ...updated[idx],
-            quantity: updated[idx].quantity + quantity,
-          };
+          const nextQty = Math.min(product.stock, updated[idx].quantity + quantity);
+          updated[idx] = { ...updated[idx], quantity: nextQty };
           return updated;
         }
         return [
@@ -177,7 +221,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             oldPrice: product.oldPrice,
             image: product.image,
             variant: chosenVariant,
-            quantity,
+            quantity: Math.min(product.stock, quantity),
           },
         ];
       });
@@ -209,12 +253,80 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [removeFromCart]
   );
 
-  const clearCart = useCallback(() => {
-    setCart([]);
-  }, []);
+  const clearCart = useCallback(() => setCart([]), []);
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const cartTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+  const toggleWishlist = useCallback(
+    (productId: string) => {
+      setWishlist((prev) => {
+        if (prev.includes(productId)) {
+          showToast("উইশলিস্ট থেকে সরানো হয়েছে।");
+          return prev.filter((id) => id !== productId);
+        }
+        showToast("উইশলিস্টে সংরক্ষণ করা হয়েছে!");
+        return [productId, ...prev];
+      });
+    },
+    [showToast]
+  );
+
+  const isWishlisted = useCallback(
+    (productId: string) => wishlist.includes(productId),
+    [wishlist]
+  );
+
+  const getProductReviews = useCallback(
+    (productId: string) => reviews.filter((r) => r.productId === productId),
+    [reviews]
+  );
+
+  const addProductReview = useCallback(
+    (productId: string, author: string, rating: number, comment: string) => {
+      const newRev: ProductReview = {
+        id: `rev-${Date.now()}`,
+        productId,
+        author: author.trim() || "Verified Customer",
+        rating,
+        comment: comment.trim(),
+        createdAt: new Date().toISOString(),
+        verifiedPurchase: true,
+      };
+      setReviews((prev) => [newRev, ...prev]);
+      setProducts((prev) =>
+        prev.map((p) => {
+          if (p.id !== productId) return p;
+          const totalScore = p.rating * p.reviews + rating;
+          const nextReviews = p.reviews + 1;
+          return {
+            ...p,
+            reviews: nextReviews,
+            rating: Number((totalScore / nextReviews).toFixed(1)),
+          };
+        })
+      );
+      showToast("আপনার রিভিউ সফলভাবে প্রকাশিত হয়েছে!");
+    },
+    [showToast]
+  );
+
+  const addAddress = useCallback(
+    (addr: Omit<SavedAddress, "id">) => {
+      const created: SavedAddress = { ...addr, id: `addr-${Date.now()}` };
+      setAddresses((prev) => [created, ...prev]);
+      showToast("নতুন ডেলিভারি ঠিকানা সংরক্ষিত হয়েছে!");
+    },
+    [showToast]
+  );
+
+  const deleteAddress = useCallback(
+    (id: string) => {
+      setAddresses((prev) => prev.filter((a) => a.id !== id));
+      showToast("ঠিকানাটি মুছে ফেলা হয়েছে।");
+    },
+    [showToast]
+  );
 
   const addProduct = useCallback(
     (productData: Omit<Product, "id">) => {
@@ -224,6 +336,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
       setProducts((prev) => [newProduct, ...prev]);
       showToast(`নতুন পণ্য "${newProduct.title}" যোগ করা হয়েছে!`);
+    },
+    [showToast]
+  );
+
+  const updateProduct = useCallback(
+    (id: string, patch: Partial<Product>) => {
+      setProducts((prev) =>
+        prev.map((p) => {
+          if (p.id !== id) return p;
+          const nextPrice = patch.price ?? p.price;
+          const nextOld = patch.oldPrice ?? p.oldPrice;
+          const nextDiscount =
+            nextOld > nextPrice
+              ? Math.round(((nextOld - nextPrice) / nextOld) * 100)
+              : 0;
+          return { ...p, ...patch, discountPercent: nextDiscount };
+        })
+      );
+      showToast("পণ্যের তথ্য আপডেট হয়েছে!");
     },
     [showToast]
   );
@@ -251,14 +382,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         deliveryZone: payload.deliveryZone,
         deliveryCharge: payload.deliveryCharge,
         paymentMethod: payload.paymentMethod,
+        paymentStatus: payload.paymentStatus,
+        paidAt: payload.paidAt,
         trxId: payload.trxId,
         couponCode: payload.couponCode,
         discountAmount: payload.discountAmount,
         subtotal,
         total,
-        status: "Pending",
+        status: payload.paymentStatus === "Paid" ? "Confirmed" : "Pending",
         items: [...cart],
       };
+
+      // Deduct purchased stock from live inventory
+      setProducts((prev) =>
+        prev.map((prod) => {
+          const boughtQty = cart
+            .filter((ci) => ci.productId === prod.id)
+            .reduce((s, ci) => s + ci.quantity, 0);
+          if (boughtQty <= 0) return prod;
+          return { ...prod, stock: Math.max(0, prod.stock - boughtQty) };
+        })
+      );
+
       setOrders((prev) => [newOrder, ...prev]);
       setCart([]);
       showToast(`অর্ডার সফল! Order ID: ${newOrder.id}`);
@@ -270,11 +415,52 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateOrderStatus = useCallback(
     (orderId: string, status: OrderStatus) => {
       setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, status } : o))
+        prev.map((o) => {
+          if (o.id !== orderId) return o;
+          const nextPayStatus: PaymentStatus =
+            status === "Delivered"
+              ? "Paid"
+              : status === "Cancelled" && o.paymentStatus === "Paid"
+              ? "Refunded"
+              : o.paymentStatus;
+          return { ...o, status, paymentStatus: nextPayStatus };
+        })
       );
-      showToast(`Order ${orderId} status updated to ${status}`);
+      showToast(`Order ${orderId} updated to ${status}`);
     },
     [showToast]
+  );
+
+  const cancelOrder = useCallback(
+    (orderId: string) => {
+      const target = orders.find((o) => o.id === orderId);
+      if (!target || target.status === "Cancelled" || target.status === "Delivered") return;
+
+      // Restore inventory stock
+      setProducts((prev) =>
+        prev.map((prod) => {
+          const qtyToRestore = target.items
+            .filter((ci) => ci.productId === prod.id)
+            .reduce((s, ci) => s + ci.quantity, 0);
+          if (qtyToRestore <= 0) return prod;
+          return { ...prod, stock: prod.stock + qtyToRestore };
+        })
+      );
+
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                status: "Cancelled",
+                paymentStatus: o.paymentStatus === "Paid" ? "Refunded" : o.paymentStatus,
+              }
+            : o
+        )
+      );
+      showToast(`অর্ডার ${orderId} বাতিল করা হয়েছে।`);
+    },
+    [orders, showToast]
   );
 
   const findOrderById = useCallback(
@@ -303,6 +489,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       value={{
         products,
         addProduct,
+        updateProduct,
         deleteProduct,
         cart,
         cartCount,
@@ -311,10 +498,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         removeFromCart,
         updateQuantity,
         clearCart,
+        wishlist,
+        toggleWishlist,
+        isWishlisted,
+        reviews,
+        getProductReviews,
+        addProductReview,
+        addresses,
+        addAddress,
+        deleteAddress,
         orders,
         placeOrder,
         updateOrderStatus,
+        cancelOrder,
         findOrderById,
+        quickViewProduct,
+        setQuickViewProduct,
         user,
         loginUser,
         logoutUser,

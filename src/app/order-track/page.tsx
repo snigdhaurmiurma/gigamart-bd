@@ -3,7 +3,7 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Search, Truck, Package, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { Search, Truck, Package, CheckCircle2, Clock, XCircle, Printer } from "lucide-react";
 import { OrderStatus, formatBDT } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
 
@@ -23,7 +23,7 @@ function OrderTrackContent() {
 }
 
 function OrderTrackInner({ initialId }: { initialId: string }) {
-  const { findOrderById, orders } = useStore();
+  const { findOrderById, orders, cancelOrder } = useStore();
   const [queryId, setQueryId] = useState(initialId);
   const [submittedId, setSubmittedId] = useState(initialId);
 
@@ -36,16 +36,19 @@ function OrderTrackInner({ initialId }: { initialId: string }) {
   };
 
   const currentStepIdx = trackedOrder ? STEPS.indexOf(trackedOrder.status) : -1;
+  const canCancel =
+    trackedOrder &&
+    (trackedOrder.status === "Pending" || trackedOrder.status === "Confirmed");
 
   return (
-    <div className="container" style={{ padding: "28px 16px 56px", maxWidth: "880px" }}>
-      <div className="panel-card" style={{ marginBottom: "24px" }}>
-        <h1 className="bn" style={{ margin: "0 0 6px", fontSize: "24px", fontWeight: 800, display: "flex", alignItems: "center", gap: "10px" }}>
-          <Truck size={26} color="#f44e20" />
+    <div className="container" style={{ padding: "24px 14px 56px", maxWidth: "880px" }}>
+      <div className="panel-card" style={{ marginBottom: "20px" }}>
+        <h1 className="bn" style={{ margin: "0 0 6px", fontSize: "22px", fontWeight: 800, display: "flex", alignItems: "center", gap: "8px" }}>
+          <Truck size={24} color="#f44e20" />
           অর্ডার ট্র্যাক করুন (Track Your Order)
         </h1>
-        <p style={{ margin: "0 0 18px", color: "#6b7280", fontSize: "14px" }}>
-          Enter your GigaMart BD Order ID (e.g., <strong>GM-2026-1001</strong>) to check live shipping progress.
+        <p style={{ margin: "0 0 16px", color: "#6b7280", fontSize: "13.5px" }}>
+          Enter your GigaMart BD Order ID (e.g., <strong>GM-2026-1001</strong>) to check live shipping status, download invoice, or cancel pending orders.
         </p>
 
         <form onSubmit={handleTrack} style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
@@ -53,20 +56,20 @@ function OrderTrackInner({ initialId }: { initialId: string }) {
             id="track-order-input"
             type="text"
             className="input-field"
-            style={{ flex: 1, minWidth: "220px", fontSize: "15px" }}
+            style={{ flex: 1, minWidth: "220px", fontSize: "14.5px" }}
             placeholder="Enter Order ID (e.g. GM-2026-1001)"
             value={queryId}
             onChange={(e) => setQueryId(e.target.value)}
           />
           <button type="submit" id="track-order-submit" className="btn-primary">
-            <Search size={17} />
+            <Search size={16} />
             Track Order
           </button>
         </form>
 
-        <div style={{ marginTop: "12px", display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", fontSize: "12.5px", color: "#6b7280" }}>
+        <div style={{ marginTop: "12px", display: "flex", gap: "7px", flexWrap: "wrap", alignItems: "center", fontSize: "12px", color: "#6b7280" }}>
           <span>Quick Test IDs:</span>
-          {orders.slice(0, 4).map((o) => (
+          {orders.slice(0, 5).map((o) => (
             <button
               key={o.id}
               type="button"
@@ -77,11 +80,11 @@ function OrderTrackInner({ initialId }: { initialId: string }) {
               style={{
                 border: "1px solid #d1d5db",
                 background: "#f9fafb",
-                borderRadius: "6px",
-                padding: "3px 10px",
+                borderRadius: "5px",
+                padding: "3px 9px",
                 cursor: "pointer",
                 fontWeight: 600,
-                fontSize: "12px",
+                fontSize: "11.5px",
                 color: "#111827",
               }}
             >
@@ -93,30 +96,52 @@ function OrderTrackInner({ initialId }: { initialId: string }) {
 
       {searched && !trackedOrder && (
         <div className="panel-card" style={{ textAlign: "center", padding: "36px 20px" }}>
-          <XCircle size={44} color="#dc2626" style={{ margin: "0 auto 10px" }} />
+          <XCircle size={42} color="#dc2626" style={{ margin: "0 auto 10px" }} />
           <h2 style={{ justifyContent: "center" }}>Order Not Found</h2>
           <p className="bn" style={{ color: "#6b7280" }}>
-            &ldquo;{queryId}&rdquo; আইডির কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে সঠিক অর্ডার আইডি দিন (যেমন: GM-2026-1001)।
+            &ldquo;{queryId}&rdquo; আইডির কোনো অর্ডার পাওয়া যায়নি। সঠিক অর্ডার আইডি দিন (যেমন: GM-2026-1001)।
           </p>
         </div>
       )}
 
       {trackedOrder && (
         <div className="panel-card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", borderBottom: "1px solid #e5e7eb", paddingBottom: "14px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", borderBottom: "1px solid #e5e7eb", paddingBottom: "12px" }}>
             <div>
-              <div style={{ fontSize: "12.5px", color: "#6b7280" }}>Order ID</div>
-              <div style={{ fontSize: "20px", fontWeight: 800, color: "#f44e20" }}>{trackedOrder.id}</div>
+              <div style={{ fontSize: "12px", color: "#6b7280" }}>Order ID</div>
+              <div style={{ fontSize: "19px", fontWeight: 800, color: "#f44e20" }}>{trackedOrder.id}</div>
             </div>
-            <span className={`status-pill status-${trackedOrder.status}`} style={{ fontSize: "13px", padding: "5px 14px" }}>
-              {trackedOrder.status}
-            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <span className={`status-pill status-${trackedOrder.status}`} style={{ fontSize: "12px", padding: "4px 12px" }}>
+                {trackedOrder.status}
+              </span>
+              <Link href={`/invoice/${encodeURIComponent(trackedOrder.id)}`} className="btn-outline" style={{ fontSize: "12px", padding: "5px 10px" }}>
+                <Printer size={13} /> Invoice
+              </Link>
+              {canCancel && (
+                <button
+                  type="button"
+                  onClick={() => cancelOrder(trackedOrder.id)}
+                  style={{
+                    background: "#fef2f2",
+                    color: "#dc2626",
+                    border: "1px solid #fecaca",
+                    borderRadius: "6px",
+                    padding: "5px 10px",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  Cancel Order
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Visual 5-Step Progress Timeline */}
           {trackedOrder.status === "Cancelled" ? (
-            <div style={{ background: "#fef2f2", color: "#991b1b", padding: "14px", borderRadius: "8px", margin: "18px 0", fontWeight: 600 }}>
-              This order has been cancelled. Contact support at 09612-444262 for assistance.
+            <div style={{ background: "#fef2f2", color: "#991b1b", padding: "12px 14px", borderRadius: "8px", margin: "16px 0", fontWeight: 600, fontSize: "13px" }}>
+              This order has been cancelled. {trackedOrder.paymentStatus === "Refunded" ? "Your paid amount is marked for refund." : ""}
             </div>
           ) : (
             <div className="stepper">
@@ -129,7 +154,7 @@ function OrderTrackInner({ initialId }: { initialId: string }) {
                     className={`step-node ${isDone ? "done" : ""} ${isCurrent ? "current" : ""}`}
                   >
                     <div className="step-circle">
-                      {isDone ? <CheckCircle2 size={18} /> : idx + 1}
+                      {isDone ? <CheckCircle2 size={16} /> : idx + 1}
                     </div>
                     <div className="step-label">{step}</div>
                   </div>
@@ -138,11 +163,10 @@ function OrderTrackInner({ initialId }: { initialId: string }) {
             </div>
           )}
 
-          {/* Customer & Shipping Info */}
-          <div className="form-grid-2" style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: "10px", padding: "16px", marginBottom: "20px", fontSize: "13.5px" }}>
+          <div className="form-grid-2" style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: "8px", padding: "14px", marginBottom: "18px", fontSize: "13px" }}>
             <div>
-              <div style={{ fontWeight: 700, marginBottom: "6px", display: "flex", alignItems: "center", gap: "6px" }}>
-                <Package size={15} color="#0e7a40" />
+              <div style={{ fontWeight: 700, marginBottom: "5px", display: "flex", alignItems: "center", gap: "6px" }}>
+                <Package size={14} color="#0e7a40" />
                 Delivery Details
               </div>
               <div><strong>Name:</strong> {trackedOrder.customerName}</div>
@@ -150,48 +174,60 @@ function OrderTrackInner({ initialId }: { initialId: string }) {
               <div><strong>Address:</strong> {trackedOrder.address}</div>
             </div>
             <div>
-              <div style={{ fontWeight: 700, marginBottom: "6px", display: "flex", alignItems: "center", gap: "6px" }}>
-                <Clock size={15} color="#f44e20" />
-                Payment & Totals
+              <div style={{ fontWeight: 700, marginBottom: "5px", display: "flex", alignItems: "center", gap: "6px" }}>
+                <Clock size={14} color="#f44e20" />
+                Payment &amp; Totals
               </div>
-              <div><strong>Payment:</strong> {trackedOrder.paymentMethod.toUpperCase()} {trackedOrder.trxId ? `(${trackedOrder.trxId})` : ""}</div>
-              <div><strong>Delivery Charge:</strong> {formatBDT(trackedOrder.deliveryCharge)}</div>
-              {trackedOrder.discountAmount > 0 && (
-                <div style={{ color: "#0e7a40" }}>
-                  <strong>Discount ({trackedOrder.couponCode}):</strong> -{formatBDT(trackedOrder.discountAmount)}
-                </div>
+              <div>
+                <strong>Payment:</strong>{" "}
+                <span style={{ textTransform: "uppercase" }}>{trackedOrder.paymentMethod}</span>{" "}
+                <span
+                  style={{
+                    background: trackedOrder.paymentStatus === "Paid" ? "#dcfce7" : "#fef3c7",
+                    color: trackedOrder.paymentStatus === "Paid" ? "#166534" : "#92400e",
+                    padding: "1px 7px",
+                    borderRadius: "999px",
+                    fontSize: "10.5px",
+                    fontWeight: 700,
+                  }}
+                >
+                  {trackedOrder.paymentStatus}
+                </span>
+              </div>
+              {trackedOrder.trxId && (
+                <div><strong>TrxID:</strong> <span style={{ color: "#0e7a40", fontWeight: 700 }}>{trackedOrder.trxId}</span></div>
               )}
-              <div style={{ fontSize: "16px", fontWeight: 800, color: "#f44e20", marginTop: "4px" }}>
+              <div><strong>Delivery Charge:</strong> {formatBDT(trackedOrder.deliveryCharge)}</div>
+              <div style={{ fontSize: "15.5px", fontWeight: 800, color: "#f44e20", marginTop: "4px" }}>
                 Total: {formatBDT(trackedOrder.total)}
               </div>
             </div>
           </div>
 
-          {/* Items Ordered */}
-          <h3 style={{ margin: "0 0 10px", fontSize: "15px" }}>Items in this Order</h3>
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <h3 style={{ margin: "0 0 8px", fontSize: "14.5px" }}>Items in this Order</h3>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             {trackedOrder.items.map((item) => (
               <div
                 key={`${item.productId}-${item.variant}`}
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  gap: "12px",
-                  padding: "10px",
+                  gap: "10px",
+                  padding: "8px 10px",
                   border: "1px solid #e5e7eb",
-                  borderRadius: "8px",
+                  borderRadius: "7px",
                 }}
               >
                 <img
                   src={item.image}
                   alt={item.title}
-                  style={{ width: "48px", height: "48px", objectFit: "contain", borderRadius: "6px" }}
+                  style={{ width: "44px", height: "44px", objectFit: "contain", borderRadius: "5px" }}
                 />
                 <div style={{ flex: 1 }}>
-                  <Link href={`/product/${item.slug}`} style={{ fontWeight: 600, fontSize: "14px" }}>
+                  <Link href={`/product/${item.slug}`} style={{ fontWeight: 600, fontSize: "13.5px" }}>
                     {item.title}
                   </Link>
-                  <div style={{ fontSize: "12px", color: "#6b7280" }}>
+                  <div style={{ fontSize: "11.5px", color: "#6b7280" }}>
                     {item.variant} × {item.quantity}
                   </div>
                 </div>

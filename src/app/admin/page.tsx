@@ -10,11 +10,16 @@ import {
   Plus,
   Trash2,
   ExternalLink,
+  Pencil,
+  Save,
+  X,
+  Printer,
 } from "lucide-react";
 import {
   BRANDS,
   CATEGORIES,
   OrderStatus,
+  Product,
   formatBDT,
 } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
@@ -29,7 +34,14 @@ const STATUS_OPTIONS: OrderStatus[] = [
 ];
 
 export default function AdminDashboardPage() {
-  const { products, orders, updateOrderStatus, addProduct, deleteProduct } = useStore();
+  const {
+    products,
+    orders,
+    updateOrderStatus,
+    addProduct,
+    updateProduct,
+    deleteProduct,
+  } = useStore();
   const [activeTab, setActiveTab] = useState<"orders" | "products">("orders");
 
   // Add Product Form State
@@ -42,10 +54,42 @@ export default function AdminDashboardPage() {
   const [stock, setStock] = useState("25");
   const [isHotDeal, setIsHotDeal] = useState(false);
 
+  // Inline Edit Product State
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editPrice, setEditPrice] = useState("");
+  const [editOldPrice, setEditOldPrice] = useState("");
+  const [editStock, setEditStock] = useState("");
+  const [editHot, setEditHot] = useState(false);
+
   const totalRevenue = orders
     .filter((o) => o.status !== "Cancelled")
     .reduce((sum, o) => sum + o.total, 0);
-  const deliveredCount = orders.filter((o) => o.status === "Delivered").length;
+  const paidRevenue = orders
+    .filter((o) => o.paymentStatus === "Paid")
+    .reduce((sum, o) => sum + o.total, 0);
+  const lowStockCount = products.filter((p) => p.stock <= 15).length;
+
+  const startEditing = (prod: Product) => {
+    setEditingId(prod.id);
+    setEditPrice(String(prod.price));
+    setEditOldPrice(String(prod.oldPrice));
+    setEditStock(String(prod.stock));
+    setEditHot(Boolean(prod.isHotDeal));
+  };
+
+  const saveEdit = (id: string) => {
+    const p = Number(editPrice);
+    const oldP = Number(editOldPrice);
+    const st = Number(editStock);
+    if (!p || p <= 0) return;
+    updateProduct(id, {
+      price: p,
+      oldPrice: oldP >= p ? oldP : p,
+      stock: Math.max(0, st),
+      isHotDeal: editHot,
+    });
+    setEditingId(null);
+  };
 
   const handleCreateProduct = (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,7 +108,6 @@ export default function AdminDashboardPage() {
         ? Math.round(((numericOld - numericPrice) / numericOld) * 100)
         : 0;
 
-    // Pick an existing studio graphic matching the chosen category for clean rendering
     const categorySample = products.find((p) => p.categorySlug === categorySlug);
 
     addProduct({
@@ -102,14 +145,14 @@ export default function AdminDashboardPage() {
   };
 
   return (
-    <div className="container" style={{ padding: "24px 16px 56px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "20px" }}>
+    <div className="container" style={{ padding: "22px 14px 56px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "18px" }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: "24px", fontWeight: 800 }}>
+          <h1 style={{ margin: 0, fontSize: "22px", fontWeight: 800 }}>
             GigaMart BD — Live Admin Dashboard
           </h1>
-          <p style={{ margin: "2px 0 0", color: "#6b7280", fontSize: "13.5px" }}>
-            All order status changes and product additions sync live across the storefront.
+          <p style={{ margin: "2px 0 0", color: "#6b7280", fontSize: "13px" }}>
+            Manage orders, verified payments, live inventory edits, and catalog additions in real time.
           </p>
         </div>
         <div style={{ display: "flex", gap: "8px" }}>
@@ -130,51 +173,51 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* Live Revenue & Store KPIs */}
+      {/* Live Revenue & Inventory KPIs */}
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <TrendingUp size={15} color="#0e7a40" /> Total Revenue
+          <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+            <TrendingUp size={14} color="#0e7a40" /> Total Order Volume
           </div>
           <div className="kpi-value" style={{ color: "#0e7a40" }}>
             {formatBDT(totalRevenue)}
           </div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <ShoppingBag size={15} color="#f44e20" /> Total Orders
+          <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+            <CheckCircle2 size={14} color="#0e7a40" /> Collected (Paid)
+          </div>
+          <div className="kpi-value">{formatBDT(paidRevenue)}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+            <ShoppingBag size={14} color="#f44e20" /> Total Orders
           </div>
           <div className="kpi-value">{orders.length}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <Package size={15} color="#2563eb" /> Active Products
+          <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+            <Package size={14} color="#2563eb" /> Products ({lowStockCount} Low Stock)
           </div>
           <div className="kpi-value">{products.length}</div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <CheckCircle2 size={15} color="#0e7a40" /> Delivered Orders
-          </div>
-          <div className="kpi-value">{deliveredCount}</div>
-        </div>
       </div>
 
-      {/* Tab 1: Orders Management */}
+      {/* Tab 1: Orders & Payment Verification Management */}
       {activeTab === "orders" && (
         <div className="panel-card">
-          <h2>Order Management (Live Status Sync)</h2>
+          <h2>Orders &amp; Payments (Live Sync)</h2>
           <div className="data-table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
                   <th>Order ID</th>
                   <th>Customer</th>
-                  <th>Items</th>
-                  <th>Payment</th>
+                  <th>Payment &amp; TrxID</th>
                   <th>Total</th>
                   <th>Status</th>
                   <th>Update Status</th>
+                  <th>Invoice</th>
                 </tr>
               </thead>
               <tbody>
@@ -191,11 +234,31 @@ export default function AdminDashboardPage() {
                     </td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{order.customerName}</div>
-                      <div style={{ fontSize: "12px", color: "#6b7280" }}>{order.phone}</div>
+                      <div style={{ fontSize: "11.5px", color: "#6b7280" }}>{order.phone}</div>
                     </td>
-                    <td>{order.items.reduce((s, i) => s + i.quantity, 0)} item(s)</td>
-                    <td style={{ textTransform: "uppercase", fontWeight: 600 }}>
-                      {order.paymentMethod}
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <strong style={{ textTransform: "uppercase", fontSize: "12px" }}>
+                          {order.paymentMethod}
+                        </strong>
+                        <span
+                          style={{
+                            fontSize: "10px",
+                            fontWeight: 700,
+                            padding: "1px 6px",
+                            borderRadius: "999px",
+                            background: order.paymentStatus === "Paid" ? "#dcfce7" : "#fef3c7",
+                            color: order.paymentStatus === "Paid" ? "#166534" : "#92400e",
+                          }}
+                        >
+                          {order.paymentStatus}
+                        </span>
+                      </div>
+                      {order.trxId && (
+                        <div style={{ fontSize: "11px", color: "#0e7a40", fontWeight: 600 }}>
+                          {order.trxId}
+                        </div>
+                      )}
                     </td>
                     <td style={{ fontWeight: 700 }}>{formatBDT(order.total)}</td>
                     <td>
@@ -207,7 +270,7 @@ export default function AdminDashboardPage() {
                       <select
                         aria-label={`Change status for ${order.id}`}
                         className="input-field"
-                        style={{ padding: "6px 10px", fontSize: "12.5px", minWidth: "130px" }}
+                        style={{ padding: "5px 8px", fontSize: "12px", minWidth: "120px" }}
                         value={order.status}
                         onChange={(e) =>
                           updateOrderStatus(order.id, e.target.value as OrderStatus)
@@ -220,6 +283,15 @@ export default function AdminDashboardPage() {
                         ))}
                       </select>
                     </td>
+                    <td>
+                      <Link
+                        href={`/invoice/${encodeURIComponent(order.id)}`}
+                        className="btn-outline"
+                        style={{ padding: "4px 8px", fontSize: "11.5px" }}
+                      >
+                        <Printer size={12} /> View
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -228,12 +300,12 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* Tab 2: Product Add & Delete Management */}
+      {/* Tab 2: Product Add, Inline Edit & Delete Management */}
       {activeTab === "products" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
           <form onSubmit={handleCreateProduct} className="panel-card">
             <h2>
-              <Plus size={20} color="#0e7a40" /> Add New Product (Instant Storefront Sync)
+              <Plus size={18} color="#0e7a40" /> Add New Product (Instant Storefront Sync)
             </h2>
             <div className="form-grid-2">
               <div className="form-group">
@@ -317,85 +389,171 @@ export default function AdminDashboardPage() {
             </div>
 
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", marginTop: "6px" }}>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "13.5px", fontWeight: 600, cursor: "pointer" }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "7px", fontSize: "13px", fontWeight: 600, cursor: "pointer" }}>
                 <input
                   type="checkbox"
                   checked={isHotDeal}
                   onChange={(e) => setIsHotDeal(e.target.checked)}
-                  style={{ accentColor: "#f44e20", width: "16px", height: "16px" }}
+                  style={{ accentColor: "#f44e20", width: "15px", height: "15px" }}
                 />
                 Feature in Homepage Hot Deals
               </label>
 
               <button type="submit" id="admin-add-product-btn" className="btn-green">
-                <Plus size={17} /> Add Product to Store
+                <Plus size={16} /> Add Product to Store
               </button>
             </div>
           </form>
 
           <div className="panel-card">
-            <h2>Live Product Catalog ({products.length})</h2>
+            <h2>Live Inventory &amp; Pricing ({products.length} Products)</h2>
             <div className="data-table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
                     <th>Product</th>
                     <th>Brand</th>
-                    <th>Category</th>
-                    <th>Price</th>
+                    <th>Price (৳)</th>
+                    <th>Old Price</th>
                     <th>Stock</th>
-                    <th>Action</th>
+                    <th>Hot Deal</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {products.map((prod) => (
-                    <tr key={prod.id}>
-                      <td>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                          <img
-                            src={prod.image}
-                            alt={prod.title}
-                            style={{ width: "40px", height: "40px", objectFit: "contain", borderRadius: "6px", border: "1px solid #e5e7eb" }}
-                          />
-                          <div>
-                            <Link href={`/product/${prod.slug}`} style={{ fontWeight: 600 }}>
-                              {prod.title}
-                            </Link>
-                            <div className="bn" style={{ fontSize: "11.5px", color: "#6b7280" }}>
-                              {prod.bnTitle}
+                  {products.map((prod) => {
+                    const isEditing = editingId === prod.id;
+                    return (
+                      <tr key={prod.id}>
+                        <td>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            <img
+                              src={prod.image}
+                              alt={prod.title}
+                              style={{ width: "36px", height: "36px", objectFit: "contain", borderRadius: "5px", border: "1px solid #e5e7eb" }}
+                            />
+                            <div>
+                              <Link href={`/product/${prod.slug}`} style={{ fontWeight: 600 }}>
+                                {prod.title}
+                              </Link>
+                              <div className="bn" style={{ fontSize: "11px", color: "#6b7280" }}>
+                                {prod.bnTitle}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </td>
-                      <td>{prod.brand}</td>
-                      <td>{prod.categorySlug}</td>
-                      <td style={{ fontWeight: 700, color: "#f44e20" }}>
-                        {formatBDT(prod.price)}
-                      </td>
-                      <td>{prod.stock}</td>
-                      <td>
-                        <button
-                          type="button"
-                          onClick={() => deleteProduct(prod.id)}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "5px",
-                            background: "#fef2f2",
-                            color: "#dc2626",
-                            border: "1px solid #fecaca",
-                            borderRadius: "6px",
-                            padding: "5px 10px",
-                            fontSize: "12px",
-                            fontWeight: 600,
-                            cursor: "pointer",
-                          }}
-                        >
-                          <Trash2 size={13} /> Delete
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td>{prod.brand}</td>
+                        <td>
+                          {isEditing ? (
+                            <input
+                              type="number"
+                              className="input-field"
+                              style={{ width: "84px", padding: "4px 6px" }}
+                              value={editPrice}
+                              onChange={(e) => setEditPrice(e.target.value)}
+                            />
+                          ) : (
+                            <strong style={{ color: "#f44e20" }}>{formatBDT(prod.price)}</strong>
+                          )}
+                        </td>
+                        <td>
+                          {isEditing ? (
+                            <input
+                              type="number"
+                              className="input-field"
+                              style={{ width: "84px", padding: "4px 6px" }}
+                              value={editOldPrice}
+                              onChange={(e) => setEditOldPrice(e.target.value)}
+                            />
+                          ) : (
+                            formatBDT(prod.oldPrice)
+                          )}
+                        </td>
+                        <td>
+                          {isEditing ? (
+                            <input
+                              type="number"
+                              className="input-field"
+                              style={{ width: "68px", padding: "4px 6px" }}
+                              value={editStock}
+                              onChange={(e) => setEditStock(e.target.value)}
+                            />
+                          ) : (
+                            <span style={{ color: prod.stock <= 10 ? "#dc2626" : "#111827", fontWeight: 600 }}>
+                              {prod.stock}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          {isEditing ? (
+                            <input
+                              type="checkbox"
+                              checked={editHot}
+                              onChange={(e) => setEditHot(e.target.checked)}
+                            />
+                          ) : prod.isHotDeal ? (
+                            <span className="status-pill status-Shipped">Hot</span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: "6px" }}>
+                            {isEditing ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn-green"
+                                  style={{ padding: "4px 8px", fontSize: "11.5px" }}
+                                  onClick={() => saveEdit(prod.id)}
+                                >
+                                  <Save size={12} /> Save
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-outline"
+                                  style={{ padding: "4px 7px", fontSize: "11.5px" }}
+                                  onClick={() => setEditingId(null)}
+                                >
+                                  <X size={12} />
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn-outline"
+                                  style={{ padding: "4px 8px", fontSize: "11.5px" }}
+                                  onClick={() => startEditing(prod)}
+                                >
+                                  <Pencil size={12} /> Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteProduct(prod.id)}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px",
+                                    background: "#fef2f2",
+                                    color: "#dc2626",
+                                    border: "1px solid #fecaca",
+                                    borderRadius: "5px",
+                                    padding: "4px 8px",
+                                    fontSize: "11.5px",
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
