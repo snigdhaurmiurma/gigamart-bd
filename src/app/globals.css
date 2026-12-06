@@ -1196,17 +1196,23 @@ img {
 }
 
 .daraz-cat-thumb {
-  width: 96px;
-  height: 96px;
+  width: 104px;
+  height: 104px;
   margin-bottom: 10px;
-  border-radius: 12px;
+  border-radius: 14px;
   overflow: hidden;
   background: #ffffff;
   border: 1px solid #eceef2;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.daraz-cat-tile:hover .daraz-cat-thumb {
+  border-color: rgba(248, 86, 6, 0.35);
+  box-shadow: 0 6px 16px rgba(248, 86, 6, 0.14);
 }
 
 .daraz-cat-thumb img {

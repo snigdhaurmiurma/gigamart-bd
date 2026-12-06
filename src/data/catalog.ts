@@ -299,23 +299,23 @@ export const CATEGORIES: Category[] = [
 ];
 
 export const CATEGORY_IMAGES: Record<string, string> = {
-  "grocery-cooking": "/images/categories/grocery-cooking.jpg",
-  "spices-masala": "/images/categories/spices-masala.jpg",
-  "snacks-beverages": "/images/categories/snacks-beverages.jpg",
-  "personal-care": "/images/categories/personal-care.jpg",
-  "smartphones-gadgets": "/images/categories/smartphones-gadgets.jpg",
-  "computers-tech": "/images/categories/computers-tech.jpg",
-  "home-appliances": "/images/categories/home-appliances.jpg",
-  "footwear-fashion": "/images/categories/footwear-fashion.jpg",
-  "organic-traditional": "/images/categories/organic-traditional.jpg",
-  "baby-household": "/images/categories/baby-household.jpg",
+  "grocery-cooking": "/images/categories/grocery-cooking.jpg?v=2",
+  "spices-masala": "/images/categories/spices-masala.jpg?v=2",
+  "snacks-beverages": "/images/categories/snacks-beverages.jpg?v=2",
+  "personal-care": "/images/categories/personal-care.jpg?v=2",
+  "smartphones-gadgets": "/images/categories/smartphones-gadgets.jpg?v=2",
+  "computers-tech": "/images/categories/computers-tech.jpg?v=2",
+  "home-appliances": "/images/categories/home-appliances.jpg?v=2",
+  "footwear-fashion": "/images/categories/footwear-fashion.jpg?v=2",
+  "organic-traditional": "/images/categories/organic-traditional.jpg?v=2",
+  "baby-household": "/images/categories/baby-household.jpg?v=2",
 };
 
 export function getCategoryImage(slug: string, fallback?: string): string {
   return (
     CATEGORY_IMAGES[slug] ||
     fallback ||
-    "/images/categories/grocery-cooking.jpg"
+    "/images/categories/grocery-cooking.jpg?v=2"
   );
 }
 
