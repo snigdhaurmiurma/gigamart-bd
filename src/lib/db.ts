@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { Pool } from "pg";
+import { attachDatabasePool } from "@vercel/functions";
 import {
   CATEGORIES,
   Category,
@@ -110,13 +111,19 @@ function getPool(): Pool | null {
   if (!url) return null;
   if (!globalForDb.__gmPgPool) {
     const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
-    globalForDb.__gmPgPool = new Pool({
+    const pool = new Pool({
       connectionString: url,
       ssl: isLocal ? false : { rejectUnauthorized: false },
       max: 10,
       idleTimeoutMillis: 20_000,
       connectionTimeoutMillis: 10_000,
     });
+    try {
+      attachDatabasePool(pool);
+    } catch {
+      // Safe no-op outside Vercel Fluid runtime
+    }
+    globalForDb.__gmPgPool = pool;
   }
   return globalForDb.__gmPgPool;
 }
