@@ -73,7 +73,8 @@ export type OrderStatus =
   | "Processing"
   | "Shipped"
   | "Delivered"
-  | "Cancelled";
+  | "Cancelled"
+  | "Returned";
 
 export type PaymentMethod = "cod" | "bkash" | "nagad" | "rocket" | "card";
 export type PaymentStatus = "Paid" | "Pending COD" | "Refunded";

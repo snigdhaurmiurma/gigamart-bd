@@ -4418,3 +4418,216 @@ button:active:not(:disabled) {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== RETURNED STATUS & FULL-DETAIL ADMIN ORDER SECTIONS ==================== */
+.status-Returned {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+.admin-order-sections-bar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.admin-order-sec-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.16s ease;
+}
+
+.admin-order-sec-btn:hover {
+  border-color: var(--brand-orange);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.admin-order-sec-btn.active {
+  border-color: var(--brand-orange);
+  background: linear-gradient(135deg, #fff6f1 0%, #ffffff 100%);
+  box-shadow: 0 4px 14px rgba(248, 86, 6, 0.14);
+}
+
+.admin-order-sec-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.admin-order-sec-count {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.admin-order-sec-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.admin-order-cards-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-order-full-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.admin-order-full-card:hover {
+  border-color: rgba(248, 86, 6, 0.35);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07);
+}
+
+.admin-order-card-head {
+  padding: 12px 16px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-order-card-body {
+  padding: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.admin-order-customer-box {
+  background: #fafbfc;
+  border: 1px solid #e6e8ec;
+  border-radius: 9px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.admin-order-box-title {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.admin-order-items-box {
+  background: #fafbfc;
+  border: 1px solid #e6e8ec;
+  border-radius: 9px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-order-item-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid #eceef2;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.admin-order-item-row img {
+  width: 50px;
+  height: 50px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid #e5e7eb;
+  flex-shrink: 0;
+}
+
+.admin-order-totals-mini {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.admin-order-card-foot {
+  padding: 11px 16px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+  transition: filter 0.15s ease;
+}
+
+.admin-quick-btn:hover {
+  filter: brightness(0.93);
+}
+
+.admin-quick-btn.confirm { background: #0e7a40; color: #ffffff; }
+.admin-quick-btn.ship { background: #2563eb; color: #ffffff; }
+.admin-quick-btn.deliver { background: #15803d; color: #ffffff; }
+.admin-quick-btn.return { background: #7e22ce; color: #ffffff; }
+.admin-quick-btn.cancel { background: #dc2626; color: #ffffff; }
+.admin-quick-btn.reopen { background: #475569; color: #ffffff; }
+
+@media (max-width: 1050px) {
+  .admin-order-sections-bar {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 780px) {
+  .admin-order-card-body {
+    grid-template-columns: 1fr;
+  }
+  .admin-order-sections-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

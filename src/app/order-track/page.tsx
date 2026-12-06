@@ -143,6 +143,10 @@ function OrderTrackInner({ initialId }: { initialId: string }) {
             <div style={{ background: "#fef2f2", color: "#991b1b", padding: "12px 14px", borderRadius: "8px", margin: "16px 0", fontWeight: 600, fontSize: "13px" }}>
               This order has been cancelled. {trackedOrder.paymentStatus === "Refunded" ? "Your paid amount is marked for refund." : ""}
             </div>
+          ) : trackedOrder.status === "Returned" ? (
+            <div style={{ background: "#f3e8ff", color: "#6b21a8", padding: "12px 14px", borderRadius: "8px", margin: "16px 0", fontWeight: 600, fontSize: "13px" }}>
+              This order has been marked as Returned. {trackedOrder.paymentStatus === "Refunded" ? "Your payment is marked as Refunded." : ""}
+            </div>
           ) : (
             <div className="stepper">
               {STEPS.map((step, idx) => {

@@ -404,7 +404,7 @@ function AccountPortalInner() {
                 <div className="account-card-head" style={{ flexWrap: "wrap", gap: "10px" }}>
                   <h2>My Orders ({filteredOrders.length})</h2>
                   <div className="daraz-jfy-tabs" style={{ margin: 0 }}>
-                    {(["ALL", "Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"] as const).map(
+                    {(["ALL", "Pending", "Confirmed", "Shipped", "Delivered", "Cancelled", "Returned"] as const).map(
                       (status) => (
                         <button
                           key={status}

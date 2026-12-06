@@ -720,21 +720,52 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateOrderStatus = useCallback(
     (orderId: string, status: OrderStatus) => {
+      const target = orders.find((o) => o.id === orderId);
+      if (!target) return;
+
+      const wasInactive =
+        target.status === "Cancelled" || target.status === "Returned";
+      const becomingInactive = status === "Cancelled" || status === "Returned";
+
+      // Restore stock if moving from active -> Cancelled/Returned; deduct if reopening
+      if (!wasInactive && becomingInactive) {
+        setProducts((prev) =>
+          prev.map((prod) => {
+            const qty = target.items
+              .filter((ci) => ci.productId === prod.id)
+              .reduce((s, ci) => s + ci.quantity, 0);
+            if (qty <= 0) return prod;
+            return { ...prod, stock: prod.stock + qty };
+          })
+        );
+      } else if (wasInactive && !becomingInactive) {
+        setProducts((prev) =>
+          prev.map((prod) => {
+            const qty = target.items
+              .filter((ci) => ci.productId === prod.id)
+              .reduce((s, ci) => s + ci.quantity, 0);
+            if (qty <= 0) return prod;
+            return { ...prod, stock: Math.max(0, prod.stock - qty) };
+          })
+        );
+      }
+
       setOrders((prev) =>
         prev.map((o) => {
           if (o.id !== orderId) return o;
           const nextPayStatus: PaymentStatus =
             status === "Delivered"
               ? "Paid"
-              : status === "Cancelled" && o.paymentStatus === "Paid"
+              : (status === "Cancelled" || status === "Returned") &&
+                o.paymentStatus === "Paid"
               ? "Refunded"
               : o.paymentStatus;
           return { ...o, status, paymentStatus: nextPayStatus };
         })
       );
-      showToast(`Order ${orderId} updated to ${status}`);
+      showToast(`Order ${orderId} moved to ${status}`);
     },
-    [showToast]
+    [orders, showToast]
   );
 
   const cancelOrder = useCallback(

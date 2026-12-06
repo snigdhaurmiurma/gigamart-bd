@@ -18,11 +18,18 @@ import {
   MessageSquare,
   Settings,
   RotateCcw,
-  ChevronDown,
-  ChevronUp,
   Palette,
   Layers,
   X,
+  Phone,
+  Mail,
+  MapPin,
+  Truck,
+  Check,
+  Undo2,
+  XCircle,
+  Clock,
+  User,
 } from "lucide-react";
 import {
   COUPONS,
@@ -41,7 +48,17 @@ const STATUS_OPTIONS: OrderStatus[] = [
   "Shipped",
   "Delivered",
   "Cancelled",
+  "Returned",
 ];
+
+type OrderSectionKey =
+  | "new"
+  | "confirmed"
+  | "processing-shipped"
+  | "delivered"
+  | "cancelled"
+  | "returned"
+  | "all";
 
 function AdminDashboardInner({
   integrations,
@@ -67,8 +84,8 @@ function AdminDashboardInner({
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<
-    "products" | "subcategories" | "orders" | "messages" | "settings"
-  >("products");
+    "orders" | "products" | "subcategories" | "messages" | "settings"
+  >("orders");
   const [newSubcatBySlug, setNewSubcatBySlug] = useState<Record<string, string>>({});
 
   // Product Manager Filters & Modal State
@@ -81,22 +98,31 @@ function AdminDashboardInner({
   } | null>(null);
   const [confirmDeleteProdId, setConfirmDeleteProdId] = useState<string | null>(null);
 
-  // Order Manager Filters & Expanded Row
+  // Order Manager Dedicated Sections & Search
   const [orderSearch, setOrderSearch] = useState("");
-  const [orderStatusFilter, setOrderStatusFilter] = useState<"ALL" | OrderStatus>("ALL");
-  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [orderSection, setOrderSection] = useState<OrderSectionKey>("all");
 
   // Reset confirmation
   const [confirmReset, setConfirmReset] = useState(false);
 
   const totalRevenue = orders
-    .filter((o) => o.status !== "Cancelled")
+    .filter((o) => o.status !== "Cancelled" && o.status !== "Returned")
     .reduce((sum, o) => sum + o.total, 0);
   const paidRevenue = orders
     .filter((o) => o.paymentStatus === "Paid")
     .reduce((sum, o) => sum + o.total, 0);
   const lowStockCount = products.filter((p) => p.stock <= 15).length;
   const unreadMsgCount = contactMessages.filter((m) => m.status === "New").length;
+
+  // Dedicated Order Bucket Counts
+  const newOrdersCount = orders.filter((o) => o.status === "Pending").length;
+  const confirmedOrdersCount = orders.filter((o) => o.status === "Confirmed").length;
+  const inTransitOrdersCount = orders.filter(
+    (o) => o.status === "Processing" || o.status === "Shipped"
+  ).length;
+  const deliveredOrdersCount = orders.filter((o) => o.status === "Delivered").length;
+  const cancelledOrdersCount = orders.filter((o) => o.status === "Cancelled").length;
+  const returnedOrdersCount = orders.filter((o) => o.status === "Returned").length;
 
   const filteredProducts = products.filter((p) => {
     const q = prodSearch.trim().toLowerCase();
@@ -117,9 +143,19 @@ function AdminDashboardInner({
       !q ||
       o.id.toLowerCase().includes(q) ||
       o.customerName.toLowerCase().includes(q) ||
-      o.phone.toLowerCase().includes(q);
-    const matchesStatus = orderStatusFilter === "ALL" || o.status === orderStatusFilter;
-    return matchesSearch && matchesStatus;
+      o.phone.toLowerCase().includes(q) ||
+      o.address.toLowerCase().includes(q) ||
+      o.items.some((item) => item.title.toLowerCase().includes(q));
+
+    if (!matchesSearch) return false;
+    if (orderSection === "new") return o.status === "Pending";
+    if (orderSection === "confirmed") return o.status === "Confirmed";
+    if (orderSection === "processing-shipped")
+      return o.status === "Processing" || o.status === "Shipped";
+    if (orderSection === "delivered") return o.status === "Delivered";
+    if (orderSection === "cancelled") return o.status === "Cancelled";
+    if (orderSection === "returned") return o.status === "Returned";
+    return true;
   });
 
   const handleSaveProduct = (data: Omit<Product, "id">, existingId?: string) => {
@@ -148,7 +184,7 @@ function AdminDashboardInner({
             GigaMart BD — Private Admin Control Center
           </h1>
           <p style={{ margin: "2px 0 0", color: "#64748b", fontSize: "13px" }}>
-            Add products manually, manage subcategories &amp; brands (including No Brand), edit photos/colors/discounts, and track orders live.
+            Manage New, Confirmed, Shipped, Delivered, Cancelled &amp; Returned orders with full customer &amp; product details, plus live catalog management.
           </p>
         </div>
 
@@ -167,7 +203,7 @@ function AdminDashboardInner({
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-            <TrendingUp size={14} color="#0e7a40" /> Total Order Volume
+            <TrendingUp size={14} color="#0e7a40" /> Active Order Volume
           </div>
           <div className="kpi-value" style={{ color: "#0e7a40" }}>
             {formatBDT(totalRevenue)}
@@ -181,9 +217,11 @@ function AdminDashboardInner({
         </div>
         <div className="kpi-card">
           <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-            <ShoppingBag size={14} color="#f85606" /> Total Orders
+            <ShoppingBag size={14} color="#f85606" /> New / Pending Orders
           </div>
-          <div className="kpi-value">{orders.length}</div>
+          <div className="kpi-value" style={{ color: "#f85606" }}>
+            {newOrdersCount} <span style={{ fontSize: "12.5px", color: "#64748b", fontWeight: 600 }}>/ {orders.length} total</span>
+          </div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
@@ -197,6 +235,27 @@ function AdminDashboardInner({
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "16px" }}>
         <button
           type="button"
+          className={activeTab === "orders" ? "btn-primary" : "btn-outline"}
+          onClick={() => setActiveTab("orders")}
+        >
+          <ShoppingBag size={15} /> Orders ({orders.length})
+          {newOrdersCount > 0 && (
+            <span
+              style={{
+                background: activeTab === "orders" ? "#ffffff" : "#f85606",
+                color: activeTab === "orders" ? "#f85606" : "#ffffff",
+                fontSize: "10.5px",
+                fontWeight: 800,
+                padding: "1px 6px",
+                borderRadius: "999px",
+              }}
+            >
+              {newOrdersCount} New
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
           className={activeTab === "products" ? "btn-primary" : "btn-outline"}
           onClick={() => setActiveTab("products")}
         >
@@ -208,13 +267,6 @@ function AdminDashboardInner({
           onClick={() => setActiveTab("subcategories")}
         >
           <Layers size={15} /> Subcategories ({categories.reduce((s, c) => s + c.subcategories.length, 0)})
-        </button>
-        <button
-          type="button"
-          className={activeTab === "orders" ? "btn-primary" : "btn-outline"}
-          onClick={() => setActiveTab("orders")}
-        >
-          <ShoppingBag size={15} /> Orders ({orders.length})
         </button>
         <button
           type="button"
@@ -580,132 +632,559 @@ function AdminDashboardInner({
       )}
 
       {/* ==================== TAB 2: ORDERS & PAYMENT MANAGEMENT ==================== */}
-      {activeTab === "orders" && (
-        <div className="panel-card">
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: "10px",
-              marginBottom: "14px",
-            }}
-          >
-            <h2 style={{ margin: 0 }}>Orders &amp; Payments ({filteredOrders.length})</h2>
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              <input
-                type="text"
-                className="input-field"
-                style={{ width: "210px" }}
-                placeholder="Search Order ID, Name, Phone..."
-                value={orderSearch}
-                onChange={(e) => setOrderSearch(e.target.value)}
-              />
-              <select
-                className="input-field"
-                style={{ width: "auto" }}
-                value={orderStatusFilter}
-                onChange={(e) => setOrderStatusFilter(e.target.value as "ALL" | OrderStatus)}
-                aria-label="Filter orders by status"
-              >
-                <option value="ALL">All Statuses</option>
-                {STATUS_OPTIONS.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+      {activeTab === "orders" && (() => {
+        const orderSections: {
+          key: OrderSectionKey;
+          label: string;
+          heading: string;
+          count: number;
+          accent: string;
+          icon: React.ReactNode;
+        }[] = [
+          {
+            key: "new",
+            label: "New Orders",
+            heading: "New Orders (Pending Confirmation)",
+            count: newOrdersCount,
+            accent: "#f85606",
+            icon: <Clock size={16} color="#f85606" />,
+          },
+          {
+            key: "confirmed",
+            label: "Confirmed Orders",
+            heading: "Confirmed Orders (Ready to Pack)",
+            count: confirmedOrdersCount,
+            accent: "#2563eb",
+            icon: <CheckCircle2 size={16} color="#2563eb" />,
+          },
+          {
+            key: "processing-shipped",
+            label: "Processing / Shipped",
+            heading: "Processing & Shipped Orders",
+            count: inTransitOrdersCount,
+            accent: "#4f46e5",
+            icon: <Truck size={16} color="#4f46e5" />,
+          },
+          {
+            key: "delivered",
+            label: "Delivered Orders",
+            heading: "Delivered Orders",
+            count: deliveredOrdersCount,
+            accent: "#0e7a40",
+            icon: <Check size={16} color="#0e7a40" />,
+          },
+          {
+            key: "cancelled",
+            label: "Cancelled Orders",
+            heading: "Cancelled Orders",
+            count: cancelledOrdersCount,
+            accent: "#dc2626",
+            icon: <XCircle size={16} color="#dc2626" />,
+          },
+          {
+            key: "returned",
+            label: "Returned Orders",
+            heading: "Returned Orders",
+            count: returnedOrdersCount,
+            accent: "#7e22ce",
+            icon: <Undo2 size={16} color="#7e22ce" />,
+          },
+          {
+            key: "all",
+            label: "All Orders",
+            heading: "All Orders",
+            count: orders.length,
+            accent: "#334155",
+            icon: <ShoppingBag size={16} color="#334155" />,
+          },
+        ];
 
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Order ID</th>
-                  <th>Customer</th>
-                  <th>Payment &amp; TrxID</th>
-                  <th>Total</th>
-                  <th>Status</th>
-                  <th>Update Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
+        const activeSectionMeta =
+          orderSections.find((s) => s.key === orderSection) || orderSections[0];
+
+        const formatZone = (zone: "inside-dhaka" | "sub-dhaka" | "outside-dhaka") => {
+          if (zone === "inside-dhaka") return "Inside Dhaka";
+          if (zone === "sub-dhaka") return "Sub-Dhaka (Gazipur / Savar / Narayanganj)";
+          return "Outside Dhaka (Nationwide)";
+        };
+
+        const toWhatsAppDigits = (rawPhone: string) => {
+          const digits = rawPhone.replace(/\D/g, "");
+          if (digits.startsWith("01") && digits.length === 11) return `88${digits}`;
+          return digits;
+        };
+
+        return (
+          <div className="panel-card">
+            {/* 7 Dedicated Order Status Sections */}
+            <div className="admin-order-sections-bar" role="tablist" aria-label="Order Status Sections">
+              {orderSections.map((sec) => {
+                const isActive = orderSection === sec.key;
+                return (
+                  <button
+                    key={sec.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`admin-order-sec-btn ${isActive ? "active" : ""}`}
+                    style={
+                      isActive
+                        ? { borderColor: sec.accent }
+                        : undefined
+                    }
+                    onClick={() => setOrderSection(sec.key)}
+                  >
+                    <div className="admin-order-sec-top">
+                      {sec.icon}
+                      <span
+                        className="admin-order-sec-count"
+                        style={{ color: sec.accent }}
+                      >
+                        {sec.count}
+                      </span>
+                    </div>
+                    <span className="admin-order-sec-label">{sec.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active Section Header + Search */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "10px",
+                marginBottom: "16px",
+                paddingBottom: "12px",
+                borderBottom: "1px solid #e2e8f0",
+              }}
+            >
+              <div>
+                <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px", fontSize: "17px" }}>
+                  {activeSectionMeta.icon}
+                  <span>{activeSectionMeta.heading}</span>
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      background: "#f1f5f9",
+                      color: activeSectionMeta.accent,
+                      padding: "2px 9px",
+                      borderRadius: "999px",
+                    }}
+                  >
+                    {filteredOrders.length} {filteredOrders.length === 1 ? "order" : "orders"}
+                  </span>
+                </h2>
+                <p style={{ margin: "3px 0 0", fontSize: "12.5px", color: "#64748b" }}>
+                  Full customer contact, shipping address, payment verification &amp; ordered products are always visible below.
+                </p>
+              </div>
+
+              <div style={{ position: "relative", minWidth: "260px", flex: "0 1 340px" }}>
+                <Search
+                  size={15}
+                  color="#64748b"
+                  style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }}
+                />
+                <input
+                  type="text"
+                  className="input-field"
+                  style={{ paddingLeft: "32px", width: "100%" }}
+                  placeholder="Search Order ID, Customer, Phone, Address, Product..."
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Full-Detail Order Cards */}
+            {filteredOrders.length === 0 ? (
+              <div
+                style={{
+                  textAlign: "center",
+                  padding: "38px 18px",
+                  background: "#f8fafc",
+                  borderRadius: "10px",
+                  border: "1px dashed #cbd5e1",
+                  color: "#64748b",
+                }}
+              >
+                <ShoppingBag size={30} color="#94a3b8" style={{ marginBottom: "8px" }} />
+                <div style={{ fontWeight: 700, color: "#334155", marginBottom: "4px" }}>
+                  No orders in {activeSectionMeta.label}
+                  {orderSearch.trim() ? ` matching "${orderSearch.trim()}"` : ""}
+                </div>
+                <div style={{ fontSize: "12.5px" }}>
+                  Switch to another order section above or clear your search filter.
+                </div>
+              </div>
+            ) : (
+              <div className="admin-order-cards-stack">
                 {filteredOrders.map((order) => {
-                  const isExpanded = expandedOrderId === order.id;
+                  const totalUnits = order.items.reduce((sum, it) => sum + it.quantity, 0);
+                  const waDigits = toWhatsAppDigits(order.phone);
+                  const payBg =
+                    order.paymentStatus === "Paid"
+                      ? "#dcfce7"
+                      : order.paymentStatus === "Refunded"
+                      ? "#f3e8ff"
+                      : "#fef3c7";
+                  const payColor =
+                    order.paymentStatus === "Paid"
+                      ? "#166534"
+                      : order.paymentStatus === "Refunded"
+                      ? "#6b21a8"
+                      : "#92400e";
+
                   return (
-                    <React.Fragment key={order.id}>
-                      <tr>
-                        <td>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedOrderId(isExpanded ? null : order.id)
-                            }
+                    <article key={order.id} className="admin-order-full-card">
+                      {/* Card Header: Order ID, Timestamp, Status, Payment & Grand Total */}
+                      <div className="admin-order-card-head">
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                          <span
                             style={{
-                              border: "none",
-                              background: "transparent",
-                              color: "#f85606",
                               fontWeight: 800,
-                              cursor: "pointer",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "4px",
-                              padding: 0,
+                              fontSize: "14.5px",
+                              color: "#f85606",
+                              letterSpacing: "0.02em",
                             }}
                           >
                             {order.id}
-                            {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                          </button>
-                          <div style={{ fontSize: "11px", color: "#64748b" }}>
-                            {order.items.length} item(s)
-                          </div>
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 600 }}>{order.customerName}</div>
-                          <div style={{ fontSize: "11.5px", color: "#6b7280" }}>
-                            {order.phone}
-                          </div>
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                            <strong style={{ textTransform: "uppercase", fontSize: "12px" }}>
+                          </span>
+                          <span className={`status-pill status-${order.status}`}>
+                            {order.status}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: "12px",
+                              color: "#64748b",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                            }}
+                          >
+                            <Clock size={12} />
+                            {new Date(order.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                            <strong style={{ textTransform: "uppercase", fontSize: "12px", color: "#334155" }}>
                               {order.paymentMethod}
                             </strong>
                             <span
                               style={{
-                                fontSize: "10px",
+                                fontSize: "10.5px",
                                 fontWeight: 700,
-                                padding: "1px 6px",
+                                padding: "2px 8px",
                                 borderRadius: "999px",
-                                background:
-                                  order.paymentStatus === "Paid" ? "#dcfce7" : "#fef3c7",
-                                color:
-                                  order.paymentStatus === "Paid" ? "#166534" : "#92400e",
+                                background: payBg,
+                                color: payColor,
                               }}
                             >
                               {order.paymentStatus}
                             </span>
+                            {order.trxId && (
+                              <span
+                                style={{
+                                  fontSize: "11px",
+                                  fontWeight: 700,
+                                  color: "#0e7a40",
+                                  background: "#ecfdf5",
+                                  border: "1px solid #a7f3d0",
+                                  padding: "1px 7px",
+                                  borderRadius: "6px",
+                                }}
+                              >
+                                TrxID: {order.trxId}
+                              </span>
+                            )}
                           </div>
-                          {order.trxId && (
-                            <div style={{ fontSize: "11px", color: "#0e7a40", fontWeight: 600 }}>
-                              {order.trxId}
+
+                          <div
+                            style={{
+                              fontWeight: 800,
+                              fontSize: "16px",
+                              color: "#0f172a",
+                              paddingLeft: "6px",
+                              borderLeft: "1px solid #cbd5e1",
+                            }}
+                          >
+                            {formatBDT(order.total)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Card Body: Left = Full Customer Details & Address | Right = Ordered Products */}
+                      <div className="admin-order-card-body">
+                        {/* Customer & Shipping Box */}
+                        <div className="admin-order-customer-box">
+                          <div className="admin-order-box-title">
+                            <User size={14} color="#f85606" /> Customer &amp; Delivery Details
+                          </div>
+
+                          <div style={{ fontWeight: 700, fontSize: "14.5px", color: "#0f172a" }}>
+                            {order.customerName}
+                          </div>
+
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontWeight: 600, color: "#1e293b" }}>
+                              <Phone size={13} color="#0e7a40" /> {order.phone}
+                            </span>
+                            <a
+                              href={`tel:${order.phone}`}
+                              style={{
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                color: "#0e7a40",
+                                background: "#ecfdf5",
+                                border: "1px solid #bbf7d0",
+                                padding: "2px 8px",
+                                borderRadius: "999px",
+                                textDecoration: "none",
+                              }}
+                            >
+                              Call
+                            </a>
+                            <a
+                              href={`https://wa.me/${waDigits}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                color: "#15803d",
+                                background: "#f0fdf4",
+                                border: "1px solid #86efac",
+                                padding: "2px 8px",
+                                borderRadius: "999px",
+                                textDecoration: "none",
+                              }}
+                            >
+                              WhatsApp
+                            </a>
+                          </div>
+
+                          {order.email && (
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#475569", fontSize: "12.5px" }}>
+                              <Mail size={13} color="#64748b" />
+                              <span>{order.email}</span>
                             </div>
                           )}
-                        </td>
-                        <td style={{ fontWeight: 700 }}>{formatBDT(order.total)}</td>
-                        <td>
-                          <span className={`status-pill status-${order.status}`}>
-                            {order.status}
-                          </span>
-                        </td>
-                        <td>
+
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "flex-start",
+                              gap: "6px",
+                              background: "#ffffff",
+                              border: "1px solid #e2e8f0",
+                              borderRadius: "7px",
+                              padding: "8px 10px",
+                              marginTop: "2px",
+                            }}
+                          >
+                            <MapPin size={14} color="#f85606" style={{ flexShrink: 0, marginTop: "2px" }} />
+                            <div>
+                              <div style={{ fontWeight: 600, color: "#0f172a", lineHeight: 1.45 }}>
+                                {order.address}
+                              </div>
+                              <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "3px" }}>
+                                Zone: <strong>{formatZone(order.deliveryZone)}</strong> · Delivery Fee:{" "}
+                                <strong>{formatBDT(order.deliveryCharge)}</strong>
+                              </div>
+                            </div>
+                          </div>
+
+                          {order.couponCode && (
+                            <div style={{ fontSize: "12px", color: "#0e7a40", fontWeight: 600 }}>
+                              Coupon Applied: <strong>{order.couponCode}</strong> (-{formatBDT(order.discountAmount)})
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Ordered Products Box */}
+                        <div className="admin-order-items-box">
+                          <div className="admin-order-box-title">
+                            <Package size={14} color="#2563eb" /> Ordered Products ({order.items.length}{" "}
+                            {order.items.length === 1 ? "item" : "items"} · {totalUnits} pcs)
+                          </div>
+
+                          {order.items.map((item) => (
+                            <div
+                              key={`${order.id}-${item.productId}-${item.variant}`}
+                              className="admin-order-item-row"
+                            >
+                              <img src={item.image} alt={item.title} />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontWeight: 700, fontSize: "13px", color: "#0f172a", lineHeight: 1.3 }}>
+                                  {item.title}
+                                </div>
+                                {item.bnTitle && (
+                                  <div style={{ fontSize: "11.5px", color: "#64748b" }}>
+                                    {item.bnTitle}
+                                  </div>
+                                )}
+                                <div
+                                  style={{
+                                    fontSize: "11.5px",
+                                    color: "#475569",
+                                    marginTop: "3px",
+                                    display: "flex",
+                                    flexWrap: "wrap",
+                                    gap: "8px",
+                                  }}
+                                >
+                                  <span>
+                                    Brand: <strong>{item.brand || "No Brand"}</strong>
+                                  </span>
+                                  <span>
+                                    Variant: <strong>{item.variant}</strong>
+                                  </span>
+                                  <span>
+                                    {formatBDT(item.price)} × <strong>{item.quantity}</strong>
+                                  </span>
+                                </div>
+                              </div>
+                              <div style={{ fontWeight: 800, fontSize: "13.5px", color: "#0f172a", whiteSpace: "nowrap" }}>
+                                {formatBDT(item.price * item.quantity)}
+                              </div>
+                            </div>
+                          ))}
+
+                          <div className="admin-order-totals-mini">
+                            <span>
+                              Subtotal: <strong>{formatBDT(order.subtotal)}</strong>
+                            </span>
+                            {order.discountAmount > 0 && (
+                              <span style={{ color: "#0e7a40" }}>
+                                Discount: <strong>-{formatBDT(order.discountAmount)}</strong>
+                              </span>
+                            )}
+                            <span>
+                              Delivery: <strong>{formatBDT(order.deliveryCharge)}</strong>
+                            </span>
+                            <span style={{ color: "#f85606", fontWeight: 800 }}>
+                              Grand Total: {formatBDT(order.total)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Card Footer: 1-Click Workflow Buttons + Status Dropdown + Invoice/Track/Delete */}
+                      <div className="admin-order-card-foot">
+                        <div style={{ display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" }}>
+                          {order.status === "Pending" && (
+                            <>
+                              <button
+                                type="button"
+                                className="admin-quick-btn confirm"
+                                onClick={() => updateOrderStatus(order.id, "Confirmed")}
+                              >
+                                <Check size={14} /> Confirm Order
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-quick-btn cancel"
+                                onClick={() => updateOrderStatus(order.id, "Cancelled")}
+                              >
+                                <XCircle size={14} /> Cancel Order
+                              </button>
+                            </>
+                          )}
+
+                          {order.status === "Confirmed" && (
+                            <>
+                              <button
+                                type="button"
+                                className="admin-quick-btn reopen"
+                                onClick={() => updateOrderStatus(order.id, "Processing")}
+                              >
+                                <Package size={14} /> Mark Processing
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-quick-btn ship"
+                                onClick={() => updateOrderStatus(order.id, "Shipped")}
+                              >
+                                <Truck size={14} /> Mark Shipped
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-quick-btn cancel"
+                                onClick={() => updateOrderStatus(order.id, "Cancelled")}
+                              >
+                                <XCircle size={14} /> Cancel
+                              </button>
+                            </>
+                          )}
+
+                          {(order.status === "Processing" || order.status === "Shipped") && (
+                            <>
+                              {order.status === "Processing" && (
+                                <button
+                                  type="button"
+                                  className="admin-quick-btn ship"
+                                  onClick={() => updateOrderStatus(order.id, "Shipped")}
+                                >
+                                  <Truck size={14} /> Mark Shipped
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="admin-quick-btn deliver"
+                                onClick={() => updateOrderStatus(order.id, "Delivered")}
+                              >
+                                <CheckCircle2 size={14} /> Mark Delivered
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-quick-btn return"
+                                onClick={() => updateOrderStatus(order.id, "Returned")}
+                              >
+                                <Undo2 size={14} /> Mark Returned
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-quick-btn cancel"
+                                onClick={() => updateOrderStatus(order.id, "Cancelled")}
+                              >
+                                <XCircle size={14} /> Cancel
+                              </button>
+                            </>
+                          )}
+
+                          {order.status === "Delivered" && (
+                            <button
+                              type="button"
+                              className="admin-quick-btn return"
+                              onClick={() => updateOrderStatus(order.id, "Returned")}
+                            >
+                              <Undo2 size={14} /> Mark Returned
+                            </button>
+                          )}
+
+                          {(order.status === "Cancelled" || order.status === "Returned") && (
+                            <button
+                              type="button"
+                              className="admin-quick-btn reopen"
+                              onClick={() => updateOrderStatus(order.id, "Pending")}
+                            >
+                              <RotateCcw size={14} /> Reopen as New
+                            </button>
+                          )}
+                        </div>
+
+                        <div style={{ display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" }}>
                           <select
                             aria-label={`Change status for ${order.id}`}
                             className="input-field"
-                            style={{ padding: "5px 8px", fontSize: "12px", minWidth: "120px" }}
+                            style={{ padding: "5px 9px", fontSize: "12px", width: "auto", minWidth: "125px" }}
                             value={order.status}
                             onChange={(e) =>
                               updateOrderStatus(order.id, e.target.value as OrderStatus)
@@ -717,81 +1196,43 @@ function AdminDashboardInner({
                               </option>
                             ))}
                           </select>
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", gap: "5px" }}>
-                            <Link
-                              href={`/invoice/${encodeURIComponent(order.id)}`}
-                              target="_blank"
-                              className="btn-outline"
-                              style={{ padding: "4px 8px", fontSize: "11.5px" }}
-                            >
-                              <Printer size={12} /> Invoice
-                            </Link>
-                            <button
-                              type="button"
-                              className="btn-danger-soft"
-                              title="Delete order"
-                              onClick={() => deleteOrder(order.id)}
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                      {isExpanded && (
-                        <tr>
-                          <td colSpan={7} style={{ background: "#f8fafc", padding: "12px 16px" }}>
-                            <div style={{ fontSize: "12.5px", marginBottom: "8px" }}>
-                              <strong>Delivery Address:</strong> {order.address} ({order.deliveryZone}) ·{" "}
-                              <strong>Shipping:</strong> {formatBDT(order.deliveryCharge)}
-                              {order.couponCode && (
-                                <>
-                                  {" "}
-                                  · <strong>Coupon:</strong> {order.couponCode} (-{formatBDT(order.discountAmount)})
-                                </>
-                              )}
-                            </div>
-                            <div style={{ display: "grid", gap: "6px" }}>
-                              {order.items.map((item) => (
-                                <div
-                                  key={`${item.productId}-${item.variant}`}
-                                  style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "10px",
-                                    background: "#fff",
-                                    padding: "7px 10px",
-                                    borderRadius: "6px",
-                                    border: "1px solid #e5e7eb",
-                                  }}
-                                >
-                                  <img
-                                    src={item.image}
-                                    alt={item.title}
-                                    style={{ width: "36px", height: "36px", objectFit: "cover", borderRadius: "4px" }}
-                                  />
-                                  <div style={{ flex: 1 }}>
-                                    <div style={{ fontWeight: 600, fontSize: "12.5px" }}>{item.title}</div>
-                                    <div style={{ fontSize: "11px", color: "#64748b" }}>
-                                      Variant: {item.variant} · Qty: {item.quantity}
-                                    </div>
-                                  </div>
-                                  <strong>{formatBDT(item.price * item.quantity)}</strong>
-                                </div>
-                              ))}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
+
+                          <Link
+                            href={`/invoice/${encodeURIComponent(order.id)}`}
+                            target="_blank"
+                            className="btn-outline"
+                            style={{ padding: "6px 10px", fontSize: "12px" }}
+                          >
+                            <Printer size={13} /> Print Invoice
+                          </Link>
+
+                          <Link
+                            href={`/order-track?id=${encodeURIComponent(order.id)}`}
+                            target="_blank"
+                            className="btn-outline"
+                            style={{ padding: "6px 10px", fontSize: "12px" }}
+                          >
+                            <ExternalLink size={13} /> Track
+                          </Link>
+
+                          <button
+                            type="button"
+                            className="btn-danger-soft"
+                            title="Delete order"
+                            onClick={() => deleteOrder(order.id)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    </article>
                   );
                 })}
-              </tbody>
-            </table>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ==================== TAB 3: CUSTOMER MESSAGES INBOX ==================== */}
       {activeTab === "messages" && (
