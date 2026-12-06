@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { BRANDS } from "@/data/catalog";
+import { BRANDS, getCategoryImage } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
 import HeroSection from "@/components/HeroSection";
 import HotDealTimer from "@/components/HotDealTimer";
@@ -45,7 +45,7 @@ export default function HomePage() {
                 >
                   <div className="daraz-cat-thumb">
                     <img
-                      src={sample?.image || "/images/products/aci-pure-soyabean-oil-5l.jpg"}
+                      src={getCategoryImage(cat.slug, sample?.image)}
                       alt={cat.name}
                       loading="lazy"
                     />

@@ -298,6 +298,27 @@ export const CATEGORIES: Category[] = [
   },
 ];
 
+export const CATEGORY_IMAGES: Record<string, string> = {
+  "grocery-cooking": "/images/categories/grocery-cooking.jpg",
+  "spices-masala": "/images/categories/spices-masala.jpg",
+  "snacks-beverages": "/images/categories/snacks-beverages.jpg",
+  "personal-care": "/images/categories/personal-care.jpg",
+  "smartphones-gadgets": "/images/categories/smartphones-gadgets.jpg",
+  "computers-tech": "/images/categories/computers-tech.jpg",
+  "home-appliances": "/images/categories/home-appliances.jpg",
+  "footwear-fashion": "/images/categories/footwear-fashion.jpg",
+  "organic-traditional": "/images/categories/organic-traditional.jpg",
+  "baby-household": "/images/categories/baby-household.jpg",
+};
+
+export function getCategoryImage(slug: string, fallback?: string): string {
+  return (
+    CATEGORY_IMAGES[slug] ||
+    fallback ||
+    "/images/categories/grocery-cooking.jpg"
+  );
+}
+
 export const BRANDS: Brand[] = [
   { slug: "ruchi", name: "Ruchi", tagline: "Snacks & Sauces", color: "#f44e20", bg: "#fff7ed" },
   { slug: "aci-pure", name: "ACI Pure", tagline: "Pure Cooking Essentials", color: "#0e7a40", bg: "#ecfdf5" },

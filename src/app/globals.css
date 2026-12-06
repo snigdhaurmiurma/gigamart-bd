@@ -1196,13 +1196,14 @@ img {
 }
 
 .daraz-cat-thumb {
-  width: 82px;
-  height: 82px;
-  margin-bottom: 9px;
-  border-radius: 10px;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 10px;
+  border-radius: 12px;
   overflow: hidden;
-  background: #f5f5f7;
+  background: #ffffff;
   border: 1px solid #eceef2;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
   display: flex;
   align-items: center;
   justify-content: center;
