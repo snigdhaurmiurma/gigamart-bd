@@ -159,7 +159,7 @@ const STORAGE_KEYS = {
   ACCOUNTS: "gigamart_bd_accounts_v1",
   WISHLIST: "gigamart_bd_wishlist_v2",
   REVIEWS: "gigamart_bd_reviews_v2",
-  ADDRESSES: "gigamart_bd_addresses_v2",
+  ADDRESSES: "gigamart_bd_addresses_v3",
   MESSAGES: "gigamart_bd_messages_v1",
 };
 
@@ -170,30 +170,12 @@ function normalizeBdPhone(raw: string): string {
   return digits;
 }
 
-const DEFAULT_ACCOUNTS: StoredAccount[] = [
-  {
-    name: "Tanvir Ahmed",
-    phone: "01711223344",
-    email: "tanvir@gigamartbd.com",
-    password: "demo1234",
-    verified: true,
-    provider: "password",
-    joinedAt: "2026-01-14T08:00:00.000Z",
-    points: 450,
-    gender: "Male",
-  },
-];
-
-const DEFAULT_ADDRESSES: SavedAddress[] = [
-  {
-    id: "addr-1",
-    label: "Home (Dhaka)",
-    fullName: "Tanvir Ahmed",
-    phone: "01711-223344",
-    address: "House 14, Road 7, Dhanmondi, Dhaka-1209",
-    zone: "inside-dhaka",
-  },
-];
+function getUserOwnerKey(u: UserProfile | null): string {
+  if (!u) return "";
+  const normPhone = normalizeBdPhone(u.phone || "");
+  if (normPhone) return normPhone;
+  return (u.email || "").trim().toLowerCase();
+}
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [categories, setCategories] = useState<Category[]>(CATEGORIES);
@@ -202,7 +184,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
   const [wishlist, setWishlist] = useState<string[]>([]);
   const [reviews, setReviews] = useState<ProductReview[]>(INITIAL_REVIEWS);
-  const [addresses, setAddresses] = useState<SavedAddress[]>(DEFAULT_ADDRESSES);
+  const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([
     {
       id: "msg-welcome-1",
@@ -213,7 +195,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       status: "New",
     },
   ]);
-  const [accounts, setAccounts] = useState<StoredAccount[]>(DEFAULT_ACCOUNTS);
+  const [accounts, setAccounts] = useState<StoredAccount[]>([]);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [authModalMode, setAuthModalMode] = useState<"login" | "signup" | null>(null);
@@ -275,11 +257,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const savedAccounts = localStorage.getItem(STORAGE_KEYS.ACCOUNTS);
         if (savedAccounts) {
           const parsed = JSON.parse(savedAccounts);
-          if (Array.isArray(parsed) && parsed.length > 0) setAccounts(parsed);
+          if (Array.isArray(parsed)) {
+            // Strip legacy seeded demo account while preserving all real customer accounts
+            const realAccounts = parsed.filter(
+              (a: StoredAccount) =>
+                !(
+                  a.phone === "01711223344" &&
+                  a.email === "tanvir@gigamartbd.com" &&
+                  a.password === "demo1234"
+                )
+            );
+            setAccounts(realAccounts);
+          }
         }
 
         const savedUser = localStorage.getItem(STORAGE_KEYS.USER);
-        if (savedUser) setUser(JSON.parse(savedUser));
+        if (savedUser) {
+          const parsedUser = JSON.parse(savedUser) as UserProfile;
+          const isLegacyDemo =
+            parsedUser?.phone === "01711223344" &&
+            parsedUser?.email === "tanvir@gigamartbd.com";
+          if (!isLegacyDemo) {
+            setUser(parsedUser);
+          } else {
+            localStorage.removeItem(STORAGE_KEYS.USER);
+          }
+        }
       } catch {
         // Fallback safely if localStorage is unavailable
       }
@@ -532,11 +535,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addAddress = useCallback(
     (addr: Omit<SavedAddress, "id">) => {
-      const created: SavedAddress = { ...addr, id: `addr-${Date.now()}` };
+      const ownerKey = getUserOwnerKey(user);
+      const created: SavedAddress = {
+        ...addr,
+        id: `addr-${Date.now()}`,
+        ownerKey: addr.ownerKey || ownerKey,
+      };
       setAddresses((prev) => [created, ...prev]);
       showToast("নতুন ডেলিভারি ঠিকানা সংরক্ষিত হয়েছে!");
     },
-    [showToast]
+    [user, showToast]
   );
 
   const deleteAddress = useCallback(
@@ -719,11 +727,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       );
 
       setOrders((prev) => [newOrder, ...prev]);
+
+      // Auto-save this delivery address to the logged-in customer's own address book
+      const ownerKey = getUserOwnerKey(user);
+      if (ownerKey && payload.address.trim()) {
+        setAddresses((prev) => {
+          const alreadySaved = prev.some(
+            (a) =>
+              a.ownerKey === ownerKey &&
+              a.address.trim().toLowerCase() === payload.address.trim().toLowerCase()
+          );
+          if (alreadySaved) return prev;
+          const zoneLabel =
+            payload.deliveryZone === "inside-dhaka"
+              ? "Home (Dhaka)"
+              : payload.deliveryZone === "sub-dhaka"
+              ? "Sub-Dhaka"
+              : "Delivery Address";
+          return [
+            {
+              id: `addr-${Date.now()}`,
+              ownerKey,
+              label: zoneLabel,
+              fullName: payload.customerName,
+              phone: payload.phone,
+              address: payload.address.trim(),
+              zone: payload.deliveryZone,
+            },
+            ...prev,
+          ];
+        });
+      }
+
       setCart([]);
       showToast(`অর্ডার সফল! Order ID: ${newOrder.id}`);
       return newOrder;
     },
-    [cart, orders.length, showToast]
+    [cart, orders.length, user, showToast]
   );
 
   const updateOrderStatus = useCallback(
@@ -1139,6 +1179,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return rest;
   });
 
+  const currentOwnerKey = getUserOwnerKey(user);
+  const userAddresses: SavedAddress[] = currentOwnerKey
+    ? addresses.filter((a) => a.ownerKey === currentOwnerKey)
+    : [];
+
   return (
     <StoreContext.Provider
       value={{
@@ -1164,7 +1209,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         reviews,
         getProductReviews,
         addProductReview,
-        addresses,
+        addresses: userAddresses,
         addAddress,
         deleteAddress,
         contactMessages,

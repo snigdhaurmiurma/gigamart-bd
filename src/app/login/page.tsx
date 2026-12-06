@@ -84,7 +84,7 @@ function AccountPortalInner() {
     addAddress({
       label: addrLabel.trim(),
       fullName: addrName.trim() || user?.name || "Customer",
-      phone: addrPhone.trim() || user?.phone || "01711-000000",
+      phone: addrPhone.trim() || user?.phone || "",
       address: addrText.trim(),
       zone: addrZone,
     });
@@ -103,14 +103,27 @@ function AccountPortalInner() {
 
   // ==================== LOGGED IN: DARAZ-GRADE ACCOUNT CENTER ====================
   if (user) {
+    const cleanPhoneDigits = (raw: string) => raw.replace(/\D/g, "").slice(-11);
+    const userPhoneDigits = cleanPhoneDigits(user.phone || "");
+    const userEmailLower = (user.email || "").trim().toLowerCase();
+
+    const myOrders = orders.filter((o) => {
+      const orderPhoneDigits = cleanPhoneDigits(o.phone || "");
+      const orderEmailLower = (o.email || "").trim().toLowerCase();
+      return (
+        (userPhoneDigits.length >= 10 && orderPhoneDigits === userPhoneDigits) ||
+        (Boolean(userEmailLower) && orderEmailLower === userEmailLower)
+      );
+    });
+
     const savedProducts = products.filter((p) => wishlist.includes(p.id));
     const filteredOrders =
-      orderFilter === "ALL" ? orders : orders.filter((o) => o.status === orderFilter);
-    const activeOrdersCount = orders.filter(
-      (o) => o.status !== "Delivered" && o.status !== "Cancelled"
+      orderFilter === "ALL" ? myOrders : myOrders.filter((o) => o.status === orderFilter);
+    const activeOrdersCount = myOrders.filter(
+      (o) => o.status !== "Delivered" && o.status !== "Cancelled" && o.status !== "Returned"
     ).length;
-    const totalSpent = orders
-      .filter((o) => o.status !== "Cancelled")
+    const totalSpent = myOrders
+      .filter((o) => o.status !== "Cancelled" && o.status !== "Returned")
       .reduce((sum, o) => sum + o.total, 0);
     const initials = user.name
       .split(" ")
@@ -157,7 +170,7 @@ function AccountPortalInner() {
               >
                 <Package size={16} />
                 <span>My Orders</span>
-                <span className="account-nav-pill">{orders.length}</span>
+                <span className="account-nav-pill">{myOrders.length}</span>
               </button>
               <button
                 type="button"
@@ -367,34 +380,43 @@ function AccountPortalInner() {
                       View All Orders →
                     </button>
                   </div>
-                  <div className="account-order-list">
-                    {orders.slice(0, 3).map((o) => (
-                      <div key={o.id} className="account-order-row">
-                        <div className="account-order-thumbs">
-                          {o.items.slice(0, 2).map((item) => (
-                            <img
-                              key={`${item.productId}-${item.variant}`}
-                              src={item.image}
-                              alt={item.title}
-                            />
-                          ))}
-                        </div>
-                        <div style={{ flex: 1, minWidth: "160px" }}>
-                          <Link href={`/order-track?id=${o.id}`} style={{ fontWeight: 700, color: "#f85606" }}>
-                            {o.id}
-                          </Link>
-                          <div style={{ fontSize: "12px", color: "#6b7280" }}>
-                            {o.items.length} item(s) · {o.paymentMethod.toUpperCase()} ({o.paymentStatus})
+                  {myOrders.length === 0 ? (
+                    <div style={{ padding: "18px 8px", fontSize: "13px", color: "#6b7280" }}>
+                      You haven&apos;t placed any orders yet.{" "}
+                      <Link href="/" style={{ color: "#f85606", fontWeight: 700 }}>
+                        Start shopping →
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="account-order-list">
+                      {myOrders.slice(0, 3).map((o) => (
+                        <div key={o.id} className="account-order-row">
+                          <div className="account-order-thumbs">
+                            {o.items.slice(0, 2).map((item) => (
+                              <img
+                                key={`${item.productId}-${item.variant}`}
+                                src={item.image}
+                                alt={item.title}
+                              />
+                            ))}
                           </div>
+                          <div style={{ flex: 1, minWidth: "160px" }}>
+                            <Link href={`/order-track?id=${o.id}`} style={{ fontWeight: 700, color: "#f85606" }}>
+                              {o.id}
+                            </Link>
+                            <div style={{ fontSize: "12px", color: "#6b7280" }}>
+                              {o.items.length} item(s) · {o.paymentMethod.toUpperCase()} ({o.paymentStatus})
+                            </div>
+                          </div>
+                          <span className={`status-pill status-${o.status}`}>{o.status}</span>
+                          <strong>{formatBDT(o.total)}</strong>
+                          <Link href={`/invoice/${o.id}`} className="btn-outline" style={{ padding: "5px 9px", fontSize: "11.5px" }}>
+                            <Printer size={12} /> Invoice
+                          </Link>
                         </div>
-                        <span className={`status-pill status-${o.status}`}>{o.status}</span>
-                        <strong>{formatBDT(o.total)}</strong>
-                        <Link href={`/invoice/${o.id}`} className="btn-outline" style={{ padding: "5px 9px", fontSize: "11.5px" }}>
-                          <Printer size={12} /> Invoice
-                        </Link>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </>
             )}

@@ -612,20 +612,6 @@ export default function AuthExperience({
                   </div>
                 </div>
 
-                <div className="auth-demo-hint">
-                  <span>Customer demo:</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIdentifier("01711223344");
-                      setLoginPassword("demo1234");
-                      setError(null);
-                    }}
-                  >
-                    Fill 01711223344 / demo1234
-                  </button>
-                </div>
-
                 <button type="submit" className="auth-submit-btn" disabled={busy}>
                   {busy ? (
                     <>
@@ -919,7 +905,7 @@ export default function AuthExperience({
                       id="forgot-dest"
                       type={otpChannel === "phone" ? "tel" : "email"}
                       required
-                      placeholder={otpChannel === "phone" ? "01711223344" : "tanvir@gigamartbd.com"}
+                      placeholder={otpChannel === "phone" ? "01XXXXXXXXX" : "you@example.com"}
                       value={currentOtpDestination}
                       onChange={(e) =>
                         otpChannel === "phone"

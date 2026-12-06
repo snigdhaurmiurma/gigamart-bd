@@ -234,7 +234,7 @@ export default function PaymentGatewayModal({
                         setCardNumber("4242 4242 4242 4242");
                         setCardExpiry("08/29");
                         setCardCvv("424");
-                        setCardName(customerName || "Tanvir Ahmed");
+                        setCardName(customerName || "CARDHOLDER NAME");
                         setError("");
                       }}
                       style={{

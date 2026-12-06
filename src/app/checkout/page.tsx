@@ -363,11 +363,11 @@ function CheckoutAuthenticatedInner({ user }: { user: UserProfile }) {
                 শিপিং এবং বিলিং তথ্য (Shipping &amp; Billing Info)
               </h2>
 
-              {/* Saved Addresses Quick Fill */}
+              {/* Logged-in Customer's Own Saved Addresses */}
               {addresses.length > 0 && (
                 <div style={{ marginBottom: "14px" }}>
                   <div style={{ fontSize: "12px", fontWeight: 700, color: "#4b5563", marginBottom: "6px" }}>
-                    Quick-Fill Saved Address:
+                    Your Saved Addresses:
                   </div>
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                     {addresses.map((a) => (

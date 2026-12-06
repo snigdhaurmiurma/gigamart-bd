@@ -91,6 +91,7 @@ export interface ProductReview {
 
 export interface SavedAddress {
   id: string;
+  ownerKey?: string;
   label: string;
   fullName: string;
   phone: string;
