@@ -11,19 +11,27 @@ import {
   Trash2,
   ExternalLink,
   Pencil,
-  Save,
-  X,
   Printer,
+  Search,
+  Copy,
+  Flame,
+  MessageSquare,
+  Settings,
+  RotateCcw,
+  ChevronDown,
+  ChevronUp,
+  Palette,
 } from "lucide-react";
 import {
-  BRANDS,
   CATEGORIES,
+  COUPONS,
   OrderStatus,
   Product,
   formatBDT,
 } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
-import AdminAuthGate from "@/components/AdminAuthGate";
+import AdminAuthGate, { IntegrationStatus } from "@/components/AdminAuthGate";
+import AdminProductModal from "@/components/AdminProductModal";
 
 const STATUS_OPTIONS: OrderStatus[] = [
   "Pending",
@@ -34,33 +42,47 @@ const STATUS_OPTIONS: OrderStatus[] = [
   "Cancelled",
 ];
 
-function AdminDashboardInner() {
+function AdminDashboardInner({
+  integrations,
+}: {
+  integrations: IntegrationStatus | null;
+}) {
   const {
     products,
     orders,
+    contactMessages,
     updateOrderStatus,
+    deleteOrder,
     addProduct,
     updateProduct,
     deleteProduct,
+    duplicateProduct,
+    resetDefaultProducts,
+    toggleMessageStatus,
+    deleteContactMessage,
   } = useStore();
-  const [activeTab, setActiveTab] = useState<"orders" | "products">("orders");
 
-  // Add Product Form State
-  const [title, setTitle] = useState("");
-  const [bnTitle, setBnTitle] = useState("");
-  const [categorySlug, setCategorySlug] = useState(CATEGORIES[0].slug);
-  const [brand, setBrand] = useState(BRANDS[0].name);
-  const [price, setPrice] = useState("");
-  const [oldPrice, setOldPrice] = useState("");
-  const [stock, setStock] = useState("25");
-  const [isHotDeal, setIsHotDeal] = useState(false);
+  const [activeTab, setActiveTab] = useState<
+    "products" | "orders" | "messages" | "settings"
+  >("products");
 
-  // Inline Edit Product State
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editPrice, setEditPrice] = useState("");
-  const [editOldPrice, setEditOldPrice] = useState("");
-  const [editStock, setEditStock] = useState("");
-  const [editHot, setEditHot] = useState(false);
+  // Product Manager Filters & Modal State
+  const [prodSearch, setProdSearch] = useState("");
+  const [prodCatFilter, setProdCatFilter] = useState("all");
+  const [hotOnlyFilter, setHotOnlyFilter] = useState(false);
+  const [editorModal, setEditorModal] = useState<{
+    mode: "create" | "edit";
+    product?: Product;
+  } | null>(null);
+  const [confirmDeleteProdId, setConfirmDeleteProdId] = useState<string | null>(null);
+
+  // Order Manager Filters & Expanded Row
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderStatusFilter, setOrderStatusFilter] = useState<"ALL" | OrderStatus>("ALL");
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+
+  // Reset confirmation
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const totalRevenue = orders
     .filter((o) => o.status !== "Cancelled")
@@ -69,109 +91,71 @@ function AdminDashboardInner() {
     .filter((o) => o.paymentStatus === "Paid")
     .reduce((sum, o) => sum + o.total, 0);
   const lowStockCount = products.filter((p) => p.stock <= 15).length;
+  const unreadMsgCount = contactMessages.filter((m) => m.status === "New").length;
 
-  const startEditing = (prod: Product) => {
-    setEditingId(prod.id);
-    setEditPrice(String(prod.price));
-    setEditOldPrice(String(prod.oldPrice));
-    setEditStock(String(prod.stock));
-    setEditHot(Boolean(prod.isHotDeal));
-  };
+  const filteredProducts = products.filter((p) => {
+    const q = prodSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      p.title.toLowerCase().includes(q) ||
+      p.bnTitle.toLowerCase().includes(q) ||
+      p.brand.toLowerCase().includes(q) ||
+      p.subcategory.toLowerCase().includes(q);
+    const matchesCat = prodCatFilter === "all" || p.categorySlug === prodCatFilter;
+    const matchesHot = !hotOnlyFilter || Boolean(p.isHotDeal);
+    return matchesSearch && matchesCat && matchesHot;
+  });
 
-  const saveEdit = (id: string) => {
-    const p = Number(editPrice);
-    const oldP = Number(editOldPrice);
-    const st = Number(editStock);
-    if (!p || p <= 0) return;
-    updateProduct(id, {
-      price: p,
-      oldPrice: oldP >= p ? oldP : p,
-      stock: Math.max(0, st),
-      isHotDeal: editHot,
-    });
-    setEditingId(null);
-  };
+  const filteredOrders = orders.filter((o) => {
+    const q = orderSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      o.id.toLowerCase().includes(q) ||
+      o.customerName.toLowerCase().includes(q) ||
+      o.phone.toLowerCase().includes(q);
+    const matchesStatus = orderStatusFilter === "ALL" || o.status === orderStatusFilter;
+    return matchesSearch && matchesStatus;
+  });
 
-  const handleCreateProduct = (e: React.FormEvent) => {
-    e.preventDefault();
-    const numericPrice = Number(price);
-    const numericOld = Number(oldPrice) || Math.round(numericPrice * 1.12);
-    if (!title.trim() || !numericPrice || numericPrice <= 0) return;
-
-    const categoryObj =
-      CATEGORIES.find((c) => c.slug === categorySlug) || CATEGORIES[0];
-    const slug = `${title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")}-${Date.now().toString().slice(-4)}`;
-    const discountPercent =
-      numericOld > numericPrice
-        ? Math.round(((numericOld - numericPrice) / numericOld) * 100)
-        : 0;
-
-    const categorySample = products.find((p) => p.categorySlug === categorySlug);
-
-    addProduct({
-      slug,
-      title: title.trim(),
-      bnTitle: bnTitle.trim() || title.trim(),
-      categorySlug,
-      subcategory: categoryObj.subcategories[0] || "General",
-      brand,
-      price: numericPrice,
-      oldPrice: numericOld,
-      discountPercent,
-      rating: 4.8,
-      reviews: 1,
-      stock: Number(stock) || 20,
-      isHotDeal,
-      isFeatured: true,
-      image: categorySample?.image || "/images/products/aci-pure-soyabean-oil-5l.jpg",
-      variants: ["Standard Pack"],
-      description: `${title.trim()} by ${brand} — authentic stock available now at GigaMart BD.`,
-      bnDescription: `${brand} এর আসল পণ্য — সারা বাংলাদেশে দ্রুত হোম ডেলিভারি।`,
-      specs: [
-        { label: "Brand", value: brand },
-        { label: "Category", value: categoryObj.name },
-        { label: "Warranty / Quality", value: "100% Authentic GigaMart BD" },
-      ],
-    });
-
-    setTitle("");
-    setBnTitle("");
-    setPrice("");
-    setOldPrice("");
-    setStock("25");
-    setIsHotDeal(false);
+  const handleSaveProduct = (data: Omit<Product, "id">, existingId?: string) => {
+    if (existingId) {
+      updateProduct(existingId, data);
+    } else {
+      addProduct(data);
+    }
   };
 
   return (
-    <div className="container" style={{ padding: "22px 14px 56px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "18px" }}>
+    <div className="container" style={{ padding: "22px 14px 64px" }}>
+      {/* Admin Title & Primary Actions */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "12px",
+          marginBottom: "18px",
+        }}
+      >
         <div>
-          <h1 style={{ margin: 0, fontSize: "22px", fontWeight: 800 }}>
-            GigaMart BD — Live Admin Dashboard
+          <h1 style={{ margin: 0, fontSize: "23px", fontWeight: 800 }}>
+            GigaMart BD — Private Admin Control Center
           </h1>
-          <p style={{ margin: "2px 0 0", color: "#6b7280", fontSize: "13px" }}>
-            Manage orders, verified payments, live inventory edits, and catalog additions in real time.
+          <p style={{ margin: "2px 0 0", color: "#64748b", fontSize: "13px" }}>
+            Add products manually, edit photos/descriptions/colors/discounts, manage orders &amp; customer inquiries in real time.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "8px" }}>
-          <button
-            type="button"
-            className={activeTab === "orders" ? "btn-primary" : "btn-outline"}
-            onClick={() => setActiveTab("orders")}
-          >
-            Orders ({orders.length})
-          </button>
-          <button
-            type="button"
-            className={activeTab === "products" ? "btn-primary" : "btn-outline"}
-            onClick={() => setActiveTab("products")}
-          >
-            Products ({products.length})
-          </button>
-        </div>
+
+        <button
+          type="button"
+          id="admin-open-add-modal-btn"
+          className="btn-green"
+          style={{ padding: "10px 18px", fontSize: "13.5px" }}
+          onClick={() => setEditorModal({ mode: "create" })}
+        >
+          <Plus size={16} /> Add New Product
+        </button>
       </div>
 
       {/* Live Revenue & Inventory KPIs */}
@@ -192,7 +176,7 @@ function AdminDashboardInner() {
         </div>
         <div className="kpi-card">
           <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-            <ShoppingBag size={14} color="#f44e20" /> Total Orders
+            <ShoppingBag size={14} color="#f85606" /> Total Orders
           </div>
           <div className="kpi-value">{orders.length}</div>
         </div>
@@ -204,10 +188,336 @@ function AdminDashboardInner() {
         </div>
       </div>
 
-      {/* Tab 1: Orders & Payment Verification Management */}
+      {/* Admin Navigation Tabs */}
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "16px" }}>
+        <button
+          type="button"
+          className={activeTab === "products" ? "btn-primary" : "btn-outline"}
+          onClick={() => setActiveTab("products")}
+        >
+          <Package size={15} /> Products ({products.length})
+        </button>
+        <button
+          type="button"
+          className={activeTab === "orders" ? "btn-primary" : "btn-outline"}
+          onClick={() => setActiveTab("orders")}
+        >
+          <ShoppingBag size={15} /> Orders ({orders.length})
+        </button>
+        <button
+          type="button"
+          className={activeTab === "messages" ? "btn-primary" : "btn-outline"}
+          onClick={() => setActiveTab("messages")}
+        >
+          <MessageSquare size={15} /> Messages ({unreadMsgCount} New)
+        </button>
+        <button
+          type="button"
+          className={activeTab === "settings" ? "btn-primary" : "btn-outline"}
+          onClick={() => setActiveTab("settings")}
+        >
+          <Settings size={15} /> Store Settings
+        </button>
+      </div>
+
+      {/* ==================== TAB 1: FULL PRODUCTS MANAGER ==================== */}
+      {activeTab === "products" && (
+        <div className="panel-card">
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "10px",
+              marginBottom: "14px",
+            }}
+          >
+            <h2 style={{ margin: 0 }}>
+              Product Catalog Manager ({filteredProducts.length} shown)
+            </h2>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+              <div style={{ position: "relative" }}>
+                <Search
+                  size={14}
+                  style={{
+                    position: "absolute",
+                    left: "10px",
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    color: "#9ca3af",
+                  }}
+                />
+                <input
+                  type="text"
+                  className="input-field"
+                  style={{ paddingLeft: "30px", width: "220px" }}
+                  placeholder="Search product or brand..."
+                  value={prodSearch}
+                  onChange={(e) => setProdSearch(e.target.value)}
+                />
+              </div>
+
+              <select
+                className="input-field"
+                style={{ width: "auto", minWidth: "160px" }}
+                value={prodCatFilter}
+                onChange={(e) => setProdCatFilter(e.target.value)}
+                aria-label="Filter by category"
+              >
+                <option value="all">All Categories</option>
+                {CATEGORIES.map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                className={hotOnlyFilter ? "btn-primary" : "btn-outline"}
+                onClick={() => setHotOnlyFilter((v) => !v)}
+              >
+                <Flame size={14} /> Hot Deals Only
+              </button>
+            </div>
+          </div>
+
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Product &amp; Variants</th>
+                  <th>Category / Brand</th>
+                  <th>Price &amp; Discount</th>
+                  <th>Quick Stock</th>
+                  <th>Hot Deal</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredProducts.map((prod) => (
+                  <tr key={prod.id}>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                        <img
+                          src={prod.image}
+                          alt={prod.title}
+                          style={{
+                            width: "46px",
+                            height: "46px",
+                            objectFit: "cover",
+                            borderRadius: "6px",
+                            border: "1px solid #e5e7eb",
+                            flexShrink: 0,
+                          }}
+                        />
+                        <div style={{ minWidth: "180px" }}>
+                          <div style={{ fontWeight: 700, fontSize: "13px" }}>{prod.title}</div>
+                          <div className="bn" style={{ fontSize: "11px", color: "#6b7280" }}>
+                            {prod.bnTitle}
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "3px" }}>
+                            {prod.colors && prod.colors.length > 0 && (
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: "3px", fontSize: "10.5px", color: "#4b5563" }}>
+                                <Palette size={11} />
+                                {prod.colors.map((c) => (
+                                  <span
+                                    key={c.name}
+                                    title={c.name}
+                                    style={{
+                                      width: "10px",
+                                      height: "10px",
+                                      borderRadius: "50%",
+                                      background: c.hex,
+                                      border: "1px solid rgba(0,0,0,0.2)",
+                                      display: "inline-block",
+                                    }}
+                                  />
+                                ))}
+                              </span>
+                            )}
+                            <span style={{ fontSize: "10.5px", color: "#64748b" }}>
+                              {prod.variants.length} variant(s)
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600, fontSize: "12.5px" }}>{prod.brand}</div>
+                      <div style={{ fontSize: "11px", color: "#6b7280" }}>
+                        {CATEGORIES.find((c) => c.slug === prod.categorySlug)?.name || prod.categorySlug}
+                      </div>
+                    </td>
+                    <td>
+                      <strong style={{ color: "#f85606", fontSize: "14px" }}>
+                        {formatBDT(prod.price)}
+                      </strong>
+                      {prod.oldPrice > prod.price && (
+                        <div style={{ fontSize: "11px", color: "#6b7280" }}>
+                          <span style={{ textDecoration: "line-through" }}>
+                            {formatBDT(prod.oldPrice)}
+                          </span>{" "}
+                          <span style={{ color: "#0e7a40", fontWeight: 700 }}>
+                            -{prod.discountPercent}%
+                          </span>
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                        <button
+                          type="button"
+                          className="btn-outline"
+                          style={{ padding: "2px 6px", fontSize: "11px" }}
+                          onClick={() =>
+                            updateProduct(prod.id, { stock: Math.max(0, prod.stock - 5) })
+                          }
+                          title="Decrease stock by 5"
+                        >
+                          -5
+                        </button>
+                        <strong
+                          style={{
+                            minWidth: "28px",
+                            textAlign: "center",
+                            color: prod.stock <= 10 ? "#dc2626" : "#111827",
+                          }}
+                        >
+                          {prod.stock}
+                        </strong>
+                        <button
+                          type="button"
+                          className="btn-outline"
+                          style={{ padding: "2px 6px", fontSize: "11px" }}
+                          onClick={() => updateProduct(prod.id, { stock: prod.stock + 5 })}
+                          title="Increase stock by 5"
+                        >
+                          +5
+                        </button>
+                      </div>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateProduct(prod.id, { isHotDeal: !prod.isHotDeal })
+                        }
+                        className={`status-pill ${
+                          prod.isHotDeal ? "status-Shipped" : "status-Pending"
+                        }`}
+                        style={{
+                          border: "none",
+                          cursor: "pointer",
+                          background: prod.isHotDeal ? "#ffedd5" : "#f3f4f6",
+                          color: prod.isHotDeal ? "#c2410c" : "#6b7280",
+                        }}
+                        title="Toggle Hot Deal status"
+                      >
+                        {prod.isHotDeal ? "Hot Deal ✓" : "Regular"}
+                      </button>
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          style={{ padding: "5px 9px", fontSize: "11.5px" }}
+                          onClick={() => setEditorModal({ mode: "edit", product: prod })}
+                        >
+                          <Pencil size={12} /> Edit All
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-outline"
+                          style={{ padding: "5px 7px", fontSize: "11.5px" }}
+                          title="Duplicate Product"
+                          onClick={() => duplicateProduct(prod.id)}
+                        >
+                          <Copy size={12} />
+                        </button>
+                        <Link
+                          href={`/product/${prod.slug}`}
+                          target="_blank"
+                          className="btn-outline"
+                          style={{ padding: "5px 7px", fontSize: "11.5px" }}
+                          title="View live on storefront"
+                        >
+                          <ExternalLink size={12} />
+                        </Link>
+                        {confirmDeleteProdId === prod.id ? (
+                          <button
+                            type="button"
+                            className="btn-danger-soft"
+                            style={{ background: "#dc2626", color: "#fff" }}
+                            onClick={() => {
+                              deleteProduct(prod.id);
+                              setConfirmDeleteProdId(null);
+                            }}
+                          >
+                            Confirm?
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn-danger-soft"
+                            title="Delete product"
+                            onClick={() => setConfirmDeleteProdId(prod.id)}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 2: ORDERS & PAYMENT MANAGEMENT ==================== */}
       {activeTab === "orders" && (
         <div className="panel-card">
-          <h2>Orders &amp; Payments (Live Sync)</h2>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "10px",
+              marginBottom: "14px",
+            }}
+          >
+            <h2 style={{ margin: 0 }}>Orders &amp; Payments ({filteredOrders.length})</h2>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <input
+                type="text"
+                className="input-field"
+                style={{ width: "210px" }}
+                placeholder="Search Order ID, Name, Phone..."
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+              />
+              <select
+                className="input-field"
+                style={{ width: "auto" }}
+                value={orderStatusFilter}
+                onChange={(e) => setOrderStatusFilter(e.target.value as "ALL" | OrderStatus)}
+                aria-label="Filter orders by status"
+              >
+                <option value="ALL">All Statuses</option>
+                {STATUS_OPTIONS.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           <div className="data-table-wrap">
             <table className="data-table">
               <thead>
@@ -218,353 +528,305 @@ function AdminDashboardInner() {
                   <th>Total</th>
                   <th>Status</th>
                   <th>Update Status</th>
-                  <th>Invoice</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {orders.map((order) => (
-                  <tr key={order.id}>
-                    <td>
-                      <Link
-                        href={`/order-track?id=${encodeURIComponent(order.id)}`}
-                        style={{ fontWeight: 700, color: "#f44e20", display: "inline-flex", alignItems: "center", gap: "4px" }}
-                      >
-                        {order.id}
-                        <ExternalLink size={12} />
-                      </Link>
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{order.customerName}</div>
-                      <div style={{ fontSize: "11.5px", color: "#6b7280" }}>{order.phone}</div>
-                    </td>
-                    <td>
-                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                        <strong style={{ textTransform: "uppercase", fontSize: "12px" }}>
-                          {order.paymentMethod}
-                        </strong>
-                        <span
-                          style={{
-                            fontSize: "10px",
-                            fontWeight: 700,
-                            padding: "1px 6px",
-                            borderRadius: "999px",
-                            background: order.paymentStatus === "Paid" ? "#dcfce7" : "#fef3c7",
-                            color: order.paymentStatus === "Paid" ? "#166534" : "#92400e",
-                          }}
-                        >
-                          {order.paymentStatus}
-                        </span>
-                      </div>
-                      {order.trxId && (
-                        <div style={{ fontSize: "11px", color: "#0e7a40", fontWeight: 600 }}>
-                          {order.trxId}
-                        </div>
+                {filteredOrders.map((order) => {
+                  const isExpanded = expandedOrderId === order.id;
+                  return (
+                    <React.Fragment key={order.id}>
+                      <tr>
+                        <td>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedOrderId(isExpanded ? null : order.id)
+                            }
+                            style={{
+                              border: "none",
+                              background: "transparent",
+                              color: "#f85606",
+                              fontWeight: 800,
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                              padding: 0,
+                            }}
+                          >
+                            {order.id}
+                            {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                          </button>
+                          <div style={{ fontSize: "11px", color: "#64748b" }}>
+                            {order.items.length} item(s)
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{order.customerName}</div>
+                          <div style={{ fontSize: "11.5px", color: "#6b7280" }}>
+                            {order.phone}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                            <strong style={{ textTransform: "uppercase", fontSize: "12px" }}>
+                              {order.paymentMethod}
+                            </strong>
+                            <span
+                              style={{
+                                fontSize: "10px",
+                                fontWeight: 700,
+                                padding: "1px 6px",
+                                borderRadius: "999px",
+                                background:
+                                  order.paymentStatus === "Paid" ? "#dcfce7" : "#fef3c7",
+                                color:
+                                  order.paymentStatus === "Paid" ? "#166534" : "#92400e",
+                              }}
+                            >
+                              {order.paymentStatus}
+                            </span>
+                          </div>
+                          {order.trxId && (
+                            <div style={{ fontSize: "11px", color: "#0e7a40", fontWeight: 600 }}>
+                              {order.trxId}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ fontWeight: 700 }}>{formatBDT(order.total)}</td>
+                        <td>
+                          <span className={`status-pill status-${order.status}`}>
+                            {order.status}
+                          </span>
+                        </td>
+                        <td>
+                          <select
+                            aria-label={`Change status for ${order.id}`}
+                            className="input-field"
+                            style={{ padding: "5px 8px", fontSize: "12px", minWidth: "120px" }}
+                            value={order.status}
+                            onChange={(e) =>
+                              updateOrderStatus(order.id, e.target.value as OrderStatus)
+                            }
+                          >
+                            {STATUS_OPTIONS.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: "5px" }}>
+                            <Link
+                              href={`/invoice/${encodeURIComponent(order.id)}`}
+                              target="_blank"
+                              className="btn-outline"
+                              style={{ padding: "4px 8px", fontSize: "11.5px" }}
+                            >
+                              <Printer size={12} /> Invoice
+                            </Link>
+                            <button
+                              type="button"
+                              className="btn-danger-soft"
+                              title="Delete order"
+                              onClick={() => deleteOrder(order.id)}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr>
+                          <td colSpan={7} style={{ background: "#f8fafc", padding: "12px 16px" }}>
+                            <div style={{ fontSize: "12.5px", marginBottom: "8px" }}>
+                              <strong>Delivery Address:</strong> {order.address} ({order.deliveryZone}) ·{" "}
+                              <strong>Shipping:</strong> {formatBDT(order.deliveryCharge)}
+                              {order.couponCode && (
+                                <>
+                                  {" "}
+                                  · <strong>Coupon:</strong> {order.couponCode} (-{formatBDT(order.discountAmount)})
+                                </>
+                              )}
+                            </div>
+                            <div style={{ display: "grid", gap: "6px" }}>
+                              {order.items.map((item) => (
+                                <div
+                                  key={`${item.productId}-${item.variant}`}
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "10px",
+                                    background: "#fff",
+                                    padding: "7px 10px",
+                                    borderRadius: "6px",
+                                    border: "1px solid #e5e7eb",
+                                  }}
+                                >
+                                  <img
+                                    src={item.image}
+                                    alt={item.title}
+                                    style={{ width: "36px", height: "36px", objectFit: "cover", borderRadius: "4px" }}
+                                  />
+                                  <div style={{ flex: 1 }}>
+                                    <div style={{ fontWeight: 600, fontSize: "12.5px" }}>{item.title}</div>
+                                    <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                      Variant: {item.variant} · Qty: {item.quantity}
+                                    </div>
+                                  </div>
+                                  <strong>{formatBDT(item.price * item.quantity)}</strong>
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                    <td style={{ fontWeight: 700 }}>{formatBDT(order.total)}</td>
-                    <td>
-                      <span className={`status-pill status-${order.status}`}>
-                        {order.status}
-                      </span>
-                    </td>
-                    <td>
-                      <select
-                        aria-label={`Change status for ${order.id}`}
-                        className="input-field"
-                        style={{ padding: "5px 8px", fontSize: "12px", minWidth: "120px" }}
-                        value={order.status}
-                        onChange={(e) =>
-                          updateOrderStatus(order.id, e.target.value as OrderStatus)
-                        }
-                      >
-                        {STATUS_OPTIONS.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td>
-                      <Link
-                        href={`/invoice/${encodeURIComponent(order.id)}`}
-                        className="btn-outline"
-                        style={{ padding: "4px 8px", fontSize: "11.5px" }}
-                      >
-                        <Printer size={12} /> View
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+                    </React.Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {/* Tab 2: Product Add, Inline Edit & Delete Management */}
-      {activeTab === "products" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-          <form onSubmit={handleCreateProduct} className="panel-card">
-            <h2>
-              <Plus size={18} color="#0e7a40" /> Add New Product (Instant Storefront Sync)
-            </h2>
-            <div className="form-grid-2">
-              <div className="form-group">
-                <label htmlFor="adm-title">Product Title (English) *</label>
-                <input
-                  id="adm-title"
-                  type="text"
-                  required
-                  className="input-field"
-                  placeholder="e.g. Walton 1.5 Ton Inverter AC"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="adm-bntitle" className="bn">বাংলা নাম (Bangla Title)</label>
-                <input
-                  id="adm-bntitle"
-                  type="text"
-                  className="input-field bn"
-                  placeholder="যেমন: ওয়ালটন ১.৫ টন ইনভার্টার এসি"
-                  value={bnTitle}
-                  onChange={(e) => setBnTitle(e.target.value)}
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="adm-cat">Category</label>
-                <select
-                  id="adm-cat"
-                  className="input-field"
-                  value={categorySlug}
-                  onChange={(e) => setCategorySlug(e.target.value)}
-                >
-                  {CATEGORIES.map((c) => (
-                    <option key={c.slug} value={c.slug}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="form-group">
-                <label htmlFor="adm-brand">Brand</label>
-                <select
-                  id="adm-brand"
-                  className="input-field"
-                  value={brand}
-                  onChange={(e) => setBrand(e.target.value)}
-                >
-                  {BRANDS.map((b) => (
-                    <option key={b.slug} value={b.name}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="form-group">
-                <label htmlFor="adm-price">Selling Price (৳) *</label>
-                <input
-                  id="adm-price"
-                  type="number"
-                  required
-                  min={1}
-                  className="input-field"
-                  placeholder="e.g. 4990"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="adm-oldprice">Regular / Old Price (৳)</label>
-                <input
-                  id="adm-oldprice"
-                  type="number"
-                  min={0}
-                  className="input-field"
-                  placeholder="e.g. 5600"
-                  value={oldPrice}
-                  onChange={(e) => setOldPrice(e.target.value)}
-                />
-              </div>
+      {/* ==================== TAB 3: CUSTOMER MESSAGES INBOX ==================== */}
+      {activeTab === "messages" && (
+        <div className="panel-card">
+          <h2>Customer Inquiries &amp; Support Inbox ({contactMessages.length})</h2>
+          {contactMessages.length === 0 ? (
+            <p style={{ color: "#64748b" }}>No customer messages yet.</p>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              {contactMessages.map((msg) => (
+                <div key={msg.id} className="account-order-row">
+                  <div style={{ flex: 1, minWidth: "240px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                      <strong>{msg.name}</strong>
+                      <span style={{ fontSize: "12px", color: "#64748b" }}>{msg.phone}</span>
+                      <span
+                        className={`status-pill ${
+                          msg.status === "New" ? "status-Pending" : "status-Delivered"
+                        }`}
+                      >
+                        {msg.status}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: "13px", color: "#334155" }}>{msg.message}</div>
+                  </div>
+                  <div style={{ display: "flex", gap: "6px" }}>
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      style={{ fontSize: "11.5px", padding: "5px 10px" }}
+                      onClick={() => toggleMessageStatus(msg.id)}
+                    >
+                      {msg.status === "New" ? "Mark Resolved" : "Reopen"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-danger-soft"
+                      onClick={() => deleteContactMessage(msg.id)}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
+          )}
+        </div>
+      )}
 
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", marginTop: "6px" }}>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: "7px", fontSize: "13px", fontWeight: 600, cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={isHotDeal}
-                  onChange={(e) => setIsHotDeal(e.target.checked)}
-                  style={{ accentColor: "#f44e20", width: "15px", height: "15px" }}
-                />
-                Feature in Homepage Hot Deals
-              </label>
-
-              <button type="submit" id="admin-add-product-btn" className="btn-green">
-                <Plus size={16} /> Add Product to Store
-              </button>
-            </div>
-          </form>
-
+      {/* ==================== TAB 4: STORE SETTINGS & TOOLS ==================== */}
+      {activeTab === "settings" && (
+        <div className="account-two-col">
           <div className="panel-card">
-            <h2>Live Inventory &amp; Pricing ({products.length} Products)</h2>
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th>Brand</th>
-                    <th>Price (৳)</th>
-                    <th>Old Price</th>
-                    <th>Stock</th>
-                    <th>Hot Deal</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {products.map((prod) => {
-                    const isEditing = editingId === prod.id;
-                    return (
-                      <tr key={prod.id}>
-                        <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            <img
-                              src={prod.image}
-                              alt={prod.title}
-                              style={{ width: "36px", height: "36px", objectFit: "contain", borderRadius: "5px", border: "1px solid #e5e7eb" }}
-                            />
-                            <div>
-                              <Link href={`/product/${prod.slug}`} style={{ fontWeight: 600 }}>
-                                {prod.title}
-                              </Link>
-                              <div className="bn" style={{ fontSize: "11px", color: "#6b7280" }}>
-                                {prod.bnTitle}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td>{prod.brand}</td>
-                        <td>
-                          {isEditing ? (
-                            <input
-                              type="number"
-                              className="input-field"
-                              style={{ width: "84px", padding: "4px 6px" }}
-                              value={editPrice}
-                              onChange={(e) => setEditPrice(e.target.value)}
-                            />
-                          ) : (
-                            <strong style={{ color: "#f44e20" }}>{formatBDT(prod.price)}</strong>
-                          )}
-                        </td>
-                        <td>
-                          {isEditing ? (
-                            <input
-                              type="number"
-                              className="input-field"
-                              style={{ width: "84px", padding: "4px 6px" }}
-                              value={editOldPrice}
-                              onChange={(e) => setEditOldPrice(e.target.value)}
-                            />
-                          ) : (
-                            formatBDT(prod.oldPrice)
-                          )}
-                        </td>
-                        <td>
-                          {isEditing ? (
-                            <input
-                              type="number"
-                              className="input-field"
-                              style={{ width: "68px", padding: "4px 6px" }}
-                              value={editStock}
-                              onChange={(e) => setEditStock(e.target.value)}
-                            />
-                          ) : (
-                            <span style={{ color: prod.stock <= 10 ? "#dc2626" : "#111827", fontWeight: 600 }}>
-                              {prod.stock}
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          {isEditing ? (
-                            <input
-                              type="checkbox"
-                              checked={editHot}
-                              onChange={(e) => setEditHot(e.target.checked)}
-                            />
-                          ) : prod.isHotDeal ? (
-                            <span className="status-pill status-Shipped">Hot</span>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", gap: "6px" }}>
-                            {isEditing ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn-green"
-                                  style={{ padding: "4px 8px", fontSize: "11.5px" }}
-                                  onClick={() => saveEdit(prod.id)}
-                                >
-                                  <Save size={12} /> Save
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn-outline"
-                                  style={{ padding: "4px 7px", fontSize: "11.5px" }}
-                                  onClick={() => setEditingId(null)}
-                                >
-                                  <X size={12} />
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn-outline"
-                                  style={{ padding: "4px 8px", fontSize: "11.5px" }}
-                                  onClick={() => startEditing(prod)}
-                                >
-                                  <Pencil size={12} /> Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => deleteProduct(prod.id)}
-                                  style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "4px",
-                                    background: "#fef2f2",
-                                    color: "#dc2626",
-                                    border: "1px solid #fecaca",
-                                    borderRadius: "5px",
-                                    padding: "4px 8px",
-                                    fontSize: "11.5px",
-                                    fontWeight: 600,
-                                    cursor: "pointer",
-                                  }}
-                                >
-                                  <Trash2 size={12} />
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <h2>Live Gateways &amp; Security Status</h2>
+            <div className="account-profile-details">
+              <div>
+                <span>Email OTP Gateway</span>
+                <strong style={{ color: integrations?.emailLive ? "#0e7a40" : "#d97706" }}>
+                  {integrations?.emailOtpProvider || "Sandbox Preview"}
+                </strong>
+              </div>
+              <div>
+                <span>Phone SMS OTP Gateway</span>
+                <strong style={{ color: integrations?.smsLive ? "#0e7a40" : "#d97706" }}>
+                  {integrations?.smsOtpProvider || "Sandbox Preview"}
+                </strong>
+              </div>
+              <div>
+                <span>SSLCommerz Payments</span>
+                <strong style={{ color: integrations?.sslcommerzLive ? "#0e7a40" : "#d97706" }}>
+                  {integrations?.sslcommerzLive ? "Live Credentials Active" : "Interactive Sandbox Mode"}
+                </strong>
+              </div>
+              <div>
+                <span>Active Storefront Coupons</span>
+                <strong>{COUPONS.map((c) => c.code).join(", ")}</strong>
+              </div>
             </div>
           </div>
+
+          <div className="panel-card">
+            <h2>Catalog Maintenance</h2>
+            <p style={{ fontSize: "13px", color: "#64748b", marginTop: 0 }}>
+              Need to restore the original 50 authentic Bangladeshi catalog products with real photography?
+            </p>
+            {confirmReset ? (
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btn-danger-soft"
+                  style={{ background: "#dc2626", color: "#fff", padding: "8px 14px" }}
+                  onClick={() => {
+                    resetDefaultProducts();
+                    setConfirmReset(false);
+                  }}
+                >
+                  Yes, Restore Default 50 Products
+                </button>
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => setConfirmReset(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={() => setConfirmReset(true)}
+              >
+                <RotateCcw size={14} /> Reset Default 50-Product Catalog
+              </button>
+            )}
+          </div>
         </div>
+      )}
+
+      {/* Full Add / Edit Product Studio Modal */}
+      {editorModal && (
+        <AdminProductModal
+          mode={editorModal.mode}
+          initialProduct={editorModal.product}
+          onClose={() => setEditorModal(null)}
+          onSave={handleSaveProduct}
+        />
       )}
     </div>
   );
 }
 
 export default function AdminDashboardPage() {
-  return <AdminAuthGate>{() => <AdminDashboardInner />}</AdminAuthGate>;
+  return (
+    <AdminAuthGate>
+      {({ integrations }) => <AdminDashboardInner integrations={integrations} />}
+    </AdminAuthGate>
+  );
 }

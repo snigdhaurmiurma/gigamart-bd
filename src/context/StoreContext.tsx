@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import {
   CartItem,
+  ContactMessage,
   INITIAL_ORDERS,
   INITIAL_PRODUCTS,
   INITIAL_REVIEWS,
@@ -55,6 +56,8 @@ interface StoreContextType {
   addProduct: (product: Omit<Product, "id">) => void;
   updateProduct: (id: string, patch: Partial<Product>) => void;
   deleteProduct: (id: string) => void;
+  duplicateProduct: (id: string) => void;
+  resetDefaultProducts: () => void;
 
   cart: CartItem[];
   cartCount: number;
@@ -76,10 +79,16 @@ interface StoreContextType {
   addAddress: (addr: Omit<SavedAddress, "id">) => void;
   deleteAddress: (id: string) => void;
 
+  contactMessages: ContactMessage[];
+  addContactMessage: (msg: { name: string; phone: string; message: string }) => void;
+  toggleMessageStatus: (id: string) => void;
+  deleteContactMessage: (id: string) => void;
+
   orders: Order[];
   placeOrder: (payload: PlaceOrderPayload) => Order;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   cancelOrder: (orderId: string) => void;
+  deleteOrder: (orderId: string) => void;
   findOrderById: (orderId: string) => Order | undefined;
 
   quickViewProduct: Product | null;
@@ -122,6 +131,7 @@ const STORAGE_KEYS = {
   WISHLIST: "gigamart_bd_wishlist_v2",
   REVIEWS: "gigamart_bd_reviews_v2",
   ADDRESSES: "gigamart_bd_addresses_v2",
+  MESSAGES: "gigamart_bd_messages_v1",
 };
 
 function normalizeBdPhone(raw: string): string {
@@ -163,6 +173,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [wishlist, setWishlist] = useState<string[]>([]);
   const [reviews, setReviews] = useState<ProductReview[]>(INITIAL_REVIEWS);
   const [addresses, setAddresses] = useState<SavedAddress[]>(DEFAULT_ADDRESSES);
+  const [contactMessages, setContactMessages] = useState<ContactMessage[]>([
+    {
+      id: "msg-welcome-1",
+      name: "Nusrat Jahan",
+      phone: "01819-445566",
+      message: "Hello! Do you offer corporate bulk discount on ACI Pure Oil & Teer Rice?",
+      createdAt: "2026-11-29T10:30:00.000Z",
+      status: "New",
+    },
+  ]);
   const [accounts, setAccounts] = useState<StoredAccount[]>(DEFAULT_ACCOUNTS);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
@@ -206,6 +226,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (Array.isArray(parsed)) setAddresses(parsed);
         }
 
+        const savedMessages = localStorage.getItem(STORAGE_KEYS.MESSAGES);
+        if (savedMessages) {
+          const parsed = JSON.parse(savedMessages);
+          if (Array.isArray(parsed)) setContactMessages(parsed);
+        }
+
         const savedAccounts = localStorage.getItem(STORAGE_KEYS.ACCOUNTS);
         if (savedAccounts) {
           const parsed = JSON.parse(savedAccounts);
@@ -233,6 +259,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEYS.WISHLIST, JSON.stringify(wishlist));
       localStorage.setItem(STORAGE_KEYS.REVIEWS, JSON.stringify(reviews));
       localStorage.setItem(STORAGE_KEYS.ADDRESSES, JSON.stringify(addresses));
+      localStorage.setItem(STORAGE_KEYS.MESSAGES, JSON.stringify(contactMessages));
       localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(accounts));
       if (user) {
         localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
@@ -240,7 +267,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         localStorage.removeItem(STORAGE_KEYS.USER);
       }
     } catch {}
-  }, [cart, products, orders, wishlist, reviews, addresses, accounts, user, hydrated]);
+  }, [cart, products, orders, wishlist, reviews, addresses, contactMessages, accounts, user, hydrated]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -396,6 +423,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  const addContactMessage = useCallback(
+    (msg: { name: string; phone: string; message: string }) => {
+      const created: ContactMessage = {
+        id: `msg-${Date.now()}`,
+        name: msg.name,
+        phone: msg.phone,
+        message: msg.message,
+        createdAt: new Date().toISOString(),
+        status: "New",
+      };
+      setContactMessages((prev) => [created, ...prev]);
+      showToast("আপনার বার্তা পাঠানো হয়েছে! আমাদের টিম শীঘ্রই যোগাযোগ করবে।");
+    },
+    [showToast]
+  );
+
+  const toggleMessageStatus = useCallback(
+    (id: string) => {
+      setContactMessages((prev) =>
+        prev.map((m) =>
+          m.id === id ? { ...m, status: m.status === "New" ? "Resolved" : "New" } : m
+        )
+      );
+      showToast("Message status updated.");
+    },
+    [showToast]
+  );
+
+  const deleteContactMessage = useCallback(
+    (id: string) => {
+      setContactMessages((prev) => prev.filter((m) => m.id !== id));
+      showToast("Message deleted.");
+    },
+    [showToast]
+  );
+
   const addProduct = useCallback(
     (productData: Omit<Product, "id">) => {
       const newProduct: Product = {
@@ -416,7 +479,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const nextPrice = patch.price ?? p.price;
           const nextOld = patch.oldPrice ?? p.oldPrice;
           const nextDiscount =
-            nextOld > nextPrice
+            typeof patch.discountPercent === "number"
+              ? patch.discountPercent
+              : nextOld > nextPrice
               ? Math.round(((nextOld - nextPrice) / nextOld) * 100)
               : 0;
           return { ...p, ...patch, discountPercent: nextDiscount };
@@ -431,6 +496,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (id: string) => {
       setProducts((prev) => prev.filter((p) => p.id !== id));
       showToast("পণ্যটি ক্যাটালগ থেকে মুছে ফেলা হয়েছে।");
+    },
+    [showToast]
+  );
+
+  const duplicateProduct = useCallback(
+    (id: string) => {
+      setProducts((prev) => {
+        const target = prev.find((p) => p.id === id);
+        if (!target) return prev;
+        const suffix = Date.now().toString().slice(-4);
+        const copy: Product = {
+          ...target,
+          id: `gm-copy-${Date.now()}`,
+          slug: `${target.slug}-copy-${suffix}`,
+          title: `${target.title} (Copy)`,
+        };
+        return [copy, ...prev];
+      });
+      showToast("Product duplicated! Click Edit to customize.");
+    },
+    [showToast]
+  );
+
+  const resetDefaultProducts = useCallback(() => {
+    setProducts(INITIAL_PRODUCTS);
+    showToast("Default 50-product catalog restored!");
+  }, [showToast]);
+
+  const deleteOrder = useCallback(
+    (orderId: string) => {
+      setOrders((prev) => prev.filter((o) => o.id !== orderId));
+      showToast(`Order ${orderId} deleted from list.`);
     },
     [showToast]
   );
@@ -758,6 +855,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         addProduct,
         updateProduct,
         deleteProduct,
+        duplicateProduct,
+        resetDefaultProducts,
         cart,
         cartCount,
         cartTotal,
@@ -774,10 +873,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         addresses,
         addAddress,
         deleteAddress,
+        contactMessages,
+        addContactMessage,
+        toggleMessageStatus,
+        deleteContactMessage,
         orders,
         placeOrder,
         updateOrderStatus,
         cancelOrder,
+        deleteOrder,
         findOrderById,
         quickViewProduct,
         setQuickViewProduct,

@@ -33,6 +33,8 @@ export default function ProductDetailPage() {
 
   const product = products.find((p) => p.slug === params?.slug);
   const [chosenVariant, setChosenVariant] = useState<string>("");
+  const [chosenColor, setChosenColor] = useState<string>("");
+  const [activePhoto, setActivePhoto] = useState<string>("");
   const [quantity, setQuantity] = useState<number>(1);
   const [reviewAuthor, setReviewAuthor] = useState(user?.name || "");
   const [reviewRating, setReviewRating] = useState(5);
@@ -52,10 +54,26 @@ export default function ProductDetailPage() {
     );
   }
 
+  const allPhotos = Array.from(
+    new Set([product.image, ...(product.gallery || [])].filter(Boolean))
+  );
+  const displayedPhoto =
+    activePhoto && allPhotos.includes(activePhoto) ? activePhoto : product.image;
+
   const selectedVariant =
     chosenVariant && product.variants.includes(chosenVariant)
       ? chosenVariant
       : product.variants[0] || "Standard";
+
+  const productColors = product.colors || [];
+  const selectedColor =
+    chosenColor && productColors.some((c) => c.name === chosenColor)
+      ? chosenColor
+      : productColors[0]?.name || "";
+
+  const finalCartVariant = selectedColor
+    ? `${selectedColor} · ${selectedVariant}`
+    : selectedVariant;
 
   const category = CATEGORIES.find((c) => c.slug === product.categorySlug);
   const related = products
@@ -68,7 +86,7 @@ export default function ProductDetailPage() {
 
   const handleOrderNow = () => {
     if (outOfStock) return;
-    addToCart(product, selectedVariant, quantity);
+    addToCart(product, finalCartVariant, quantity);
     router.push("/checkout");
   };
 
@@ -95,13 +113,30 @@ export default function ProductDetailPage() {
 
       {/* Main Product Detail Card */}
       <div className="pdp-card">
-        <div className="pdp-gallery">
-          {product.discountPercent > 0 && (
-            <span className="discount-badge" style={{ fontSize: "12px", padding: "4px 10px" }}>
-              -{product.discountPercent}% OFF
-            </span>
+        <div>
+          <div className="pdp-gallery">
+            {product.discountPercent > 0 && (
+              <span className="discount-badge" style={{ fontSize: "12px", padding: "4px 10px" }}>
+                -{product.discountPercent}% OFF
+              </span>
+            )}
+            <img src={displayedPhoto} alt={product.title} />
+          </div>
+          {allPhotos.length > 1 && (
+            <div className="pdp-thumb-strip">
+              {allPhotos.map((src, idx) => (
+                <button
+                  key={`${src}-${idx}`}
+                  type="button"
+                  className={`pdp-thumb-btn ${displayedPhoto === src ? "active" : ""}`}
+                  onClick={() => setActivePhoto(src)}
+                  aria-label={`View image ${idx + 1}`}
+                >
+                  <img src={src} alt={`${product.title} view ${idx + 1}`} />
+                </button>
+              ))}
+            </div>
           )}
-          <img src={product.image} alt={product.title} />
         </div>
 
         <div>
@@ -142,6 +177,32 @@ export default function ProductDetailPage() {
               <span className="pdp-save-pill">Save {formatBDT(savings)}</span>
             )}
           </div>
+
+          {/* Color Variants Swatch Selector */}
+          {productColors.length > 0 && (
+            <div style={{ marginBottom: "14px" }}>
+              <div style={{ fontSize: "13px", fontWeight: 700, color: "#374151", marginBottom: "7px" }}>
+                Color Family: <span style={{ color: "#f85606" }}>{selectedColor}</span>
+              </div>
+              <div className="color-swatch-row">
+                {productColors.map((c) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    className={`color-swatch-btn ${selectedColor === c.name ? "active" : ""}`}
+                    onClick={() => setChosenColor(c.name)}
+                  >
+                    <span
+                      className="color-swatch-dot"
+                      style={{ background: c.hex }}
+                      aria-hidden="true"
+                    />
+                    <span>{c.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Variants Selector */}
           {product.variants.length > 0 && (
@@ -201,7 +262,7 @@ export default function ProductDetailPage() {
               disabled={outOfStock}
               className="btn-green bn"
               style={{ padding: "10px 18px", fontSize: "13.5px" }}
-              onClick={() => addToCart(product, selectedVariant, quantity)}
+              onClick={() => addToCart(product, finalCartVariant, quantity)}
             >
               <ShoppingCart size={16} />
               কার্টে যোগ করুন

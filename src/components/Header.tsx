@@ -96,7 +96,6 @@ export default function Header() {
         <div className="daraz-top-bar">
           <div className="container daraz-top-bar-inner">
             <Link href="/category/all?deals=1">SAVE MORE · USE CODE GIGA10</Link>
-            <Link href="/admin">SELLER / ADMIN</Link>
             <Link href="/contact">HELP &amp; SUPPORT</Link>
             <Link href="/order-track">TRACK MY ORDER</Link>
             {user ? (
@@ -479,7 +478,6 @@ export default function Header() {
                 <Link href="/cart" onClick={() => setMobileDrawerOpen(false)}>Shopping Cart ({cartCount})</Link>
                 <Link href="/wishlist" onClick={() => setMobileDrawerOpen(false)}>Wishlist ({wishlist.length})</Link>
                 <Link href="/order-track" onClick={() => setMobileDrawerOpen(false)}>Track My Order</Link>
-                <Link href="/admin" onClick={() => setMobileDrawerOpen(false)}>Seller / Admin Panel</Link>
                 <Link href="/login" onClick={() => setMobileDrawerOpen(false)}>
                   {user ? `My Account (${user.name})` : "Login / Sign Up"}
                 </Link>

@@ -5,7 +5,7 @@ import { MapPin, Phone, Mail, Clock, Send, MessageCircle } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 
 export default function ContactPage() {
-  const { showToast } = useStore();
+  const { addContactMessage } = useStore();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
@@ -13,11 +13,15 @@ export default function ContactPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    addContactMessage({
+      name: name.trim(),
+      phone: phone.trim(),
+      message: message.trim(),
+    });
     setSubmitted(true);
     setName("");
     setPhone("");
     setMessage("");
-    showToast("আপনার বার্তা পাঠানো হয়েছে! আমাদের টিম শীঘ্রই যোগাযোগ করবে।");
   };
 
   return (
@@ -33,8 +37,13 @@ export default function ContactPage() {
         <div className="panel-card">
           <h2>Send Us a Message</h2>
           {submitted ? (
-            <div style={{ background: "#ecfdf5", border: "1px solid #a7f3d0", color: "#065f46", padding: "18px", borderRadius: "10px", fontSize: "14.5px" }} className="bn">
-              ধন্যবাদ! আপনার মেসেজ সফলভাবে গৃহীত হয়েছে। আমাদের কাস্টমার কেয়ার প্রতিনিধি দ্রুত আপনার সাথে যোগাযোগ করবেন।
+            <div style={{ background: "#ecfdf5", border: "1px solid #a7f3d0", color: "#065f46", padding: "18px", borderRadius: "10px", fontSize: "14.5px" }}>
+              <div className="bn" style={{ marginBottom: "12px" }}>
+                ধন্যবাদ! আপনার মেসেজ সফলভাবে গৃহীত হয়েছে। আমাদের কাস্টমার কেয়ার প্রতিনিধি দ্রুত আপনার সাথে যোগাযোগ করবেন।
+              </div>
+              <button type="button" className="btn-outline" onClick={() => setSubmitted(false)}>
+                Send Another Message
+              </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit}>

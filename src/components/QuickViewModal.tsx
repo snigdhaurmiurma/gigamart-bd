@@ -18,6 +18,7 @@ export default function QuickViewModal() {
   } = useStore();
 
   const [chosenVariant, setChosenVariant] = useState("");
+  const [chosenColor, setChosenColor] = useState("");
   const [quantity, setQuantity] = useState(1);
 
   if (!quickViewProduct) return null;
@@ -27,16 +28,23 @@ export default function QuickViewModal() {
     chosenVariant && product.variants.includes(chosenVariant)
       ? chosenVariant
       : product.variants[0] || "Standard";
+  const productColors = product.colors || [];
+  const activeColor =
+    chosenColor && productColors.some((c) => c.name === chosenColor)
+      ? chosenColor
+      : productColors[0]?.name || "";
+  const finalVariant = activeColor ? `${activeColor} · ${activeVariant}` : activeVariant;
   const wishlisted = isWishlisted(product.id);
 
   const handleClose = () => {
     setChosenVariant("");
+    setChosenColor("");
     setQuantity(1);
     setQuickViewProduct(null);
   };
 
   const handleBuyNow = () => {
-    addToCart(product, activeVariant, quantity);
+    addToCart(product, finalVariant, quantity);
     handleClose();
     router.push("/checkout");
   };
@@ -112,6 +120,27 @@ export default function QuickViewModal() {
               {product.description}
             </p>
 
+            {productColors.length > 0 && (
+              <div style={{ marginBottom: "12px" }}>
+                <div style={{ fontSize: "12px", fontWeight: 700, color: "#374151", marginBottom: "6px" }}>
+                  Color: <span style={{ color: "#f85606" }}>{activeColor}</span>
+                </div>
+                <div className="color-swatch-row">
+                  {productColors.map((c) => (
+                    <button
+                      key={c.name}
+                      type="button"
+                      className={`color-swatch-btn ${activeColor === c.name ? "active" : ""}`}
+                      onClick={() => setChosenColor(c.name)}
+                    >
+                      <span className="color-swatch-dot" style={{ background: c.hex }} />
+                      <span>{c.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {product.variants.length > 0 && (
               <div style={{ marginBottom: "14px" }}>
                 <div style={{ fontSize: "12px", fontWeight: 700, color: "#374151" }}>
@@ -161,7 +190,7 @@ export default function QuickViewModal() {
                 className="btn-green"
                 disabled={product.stock <= 0}
                 onClick={() => {
-                  addToCart(product, activeVariant, quantity);
+                  addToCart(product, finalVariant, quantity);
                   handleClose();
                 }}
               >

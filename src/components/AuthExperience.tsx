@@ -922,14 +922,7 @@ export default function AuthExperience({
 
             <div className="auth-security-foot">
               <ShieldCheck size={13} color="#0e7a40" />
-              <span>256-Bit SSL · Customer Account Portal</span>
-            </div>
-
-            <div className="auth-admin-switch">
-              <span>Store Administrator?</span>{" "}
-              <Link href="/admin" onClick={() => onSuccess?.()}>
-                Sign in to Admin Security Portal →
-              </Link>
+              <span>256-Bit SSL · Protected by GigaMart Buyer Guarantee</span>
             </div>
           </>
         )}

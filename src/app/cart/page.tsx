@@ -77,10 +77,9 @@ export default function CartPage() {
                       style={{
                         width: "74px",
                         height: "74px",
-                        objectFit: "contain",
+                        objectFit: "cover",
                         border: "1px solid #e5e7eb",
                         borderRadius: "6px",
-                        padding: "4px",
                       }}
                     />
                   </Link>

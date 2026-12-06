@@ -2,11 +2,7 @@ import type { Metadata } from "next";
 import { Poppins, Hind_Siliguri } from "next/font/google";
 import "./globals.css";
 import { StoreProvider } from "@/context/StoreContext";
-import Header from "@/components/Header";
-import Footer from "@/components/Footer";
-import ToastBanner from "@/components/ToastBanner";
-import QuickViewModal from "@/components/QuickViewModal";
-import AuthModal from "@/components/AuthModal";
+import StorefrontChrome from "@/components/StorefrontChrome";
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -37,12 +33,7 @@ export default function RootLayout({
     <html lang="en" className={`${poppins.variable} ${hindSiliguri.variable}`}>
       <body>
         <StoreProvider>
-          <Header />
-          <main className="page-transition-shell">{children}</main>
-          <Footer />
-          <QuickViewModal />
-          <AuthModal />
-          <ToastBanner />
+          <StorefrontChrome>{children}</StorefrontChrome>
         </StoreProvider>
       </body>
     </html>

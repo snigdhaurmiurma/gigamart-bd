@@ -56,7 +56,7 @@ export default function Footer() {
                   <li><Link href="/category/all?deals=1">Flash Sale Deals</Link></li>
                   <li><Link href="/page/terms-conditions">Terms &amp; Conditions</Link></li>
                   <li><Link href="/page/privacy-policy">Privacy Policy</Link></li>
-                  <li><Link href="/admin">Seller / Admin Portal</Link></li>
+                  <li><Link href="/wishlist">My Wishlist</Link></li>
                 </ul>
               </div>
 

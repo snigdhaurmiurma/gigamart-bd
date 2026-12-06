@@ -15,6 +15,20 @@ export interface Brand {
   bg: string;
 }
 
+export interface ProductColor {
+  name: string;
+  hex: string;
+}
+
+export interface ContactMessage {
+  id: string;
+  name: string;
+  phone: string;
+  message: string;
+  createdAt: string;
+  status: "New" | "Resolved";
+}
+
 export interface Product {
   id: string;
   slug: string;
@@ -32,6 +46,8 @@ export interface Product {
   isHotDeal?: boolean;
   isFeatured?: boolean;
   image: string;
+  gallery?: string[];
+  colors?: ProductColor[];
   variants: string[];
   description: string;
   bnDescription: string;
