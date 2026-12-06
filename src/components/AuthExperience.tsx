@@ -115,6 +115,7 @@ export default function AuthExperience({
     registerAccount,
     authenticateWithPassword,
     authenticateWithOtp,
+    checkAccountExists,
     resetAccountPassword,
     showToast,
   } = useStore();
@@ -125,6 +126,7 @@ export default function AuthExperience({
 
   // Shared UI states
   const [error, setError] = useState<string | null>(null);
+  const [resetSuccessBanner, setResetSuccessBanner] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [socialBusy, setSocialBusy] = useState<"google" | "facebook" | null>(null);
 
@@ -154,6 +156,10 @@ export default function AuthExperience({
 
   // Forgot password fields
   const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmNewPw, setShowConfirmNewPw] = useState(false);
+  const [autoLoginAfterReset, setAutoLoginAfterReset] = useState(true);
 
   useEffect(() => {
     if (otpCountdown <= 0) return;
@@ -175,6 +181,23 @@ export default function AuthExperience({
   };
 
   const switchMode = (next: "login" | "signup" | "forgot") => {
+    if (next === "forgot") {
+      setResetSuccessBanner(null);
+      setNewPassword("");
+      setConfirmNewPassword("");
+      const trimmed = identifier.trim();
+      if (trimmed) {
+        if (trimmed.includes("@")) {
+          setOtpChannel("email");
+          setOtpEmail(trimmed);
+        } else {
+          setOtpChannel("phone");
+          setOtpPhone(trimmed);
+        }
+      }
+    } else if (next === "signup") {
+      setResetSuccessBanner(null);
+    }
     setMode(next);
     resetOtpState();
   };
@@ -188,6 +211,23 @@ export default function AuthExperience({
 
   const handleSendOtp = async () => {
     setError(null);
+    if (!currentOtpDestination.trim()) {
+      setError(
+        otpChannel === "phone"
+          ? "Please enter your Bangladesh mobile number (01XXXXXXXXX)."
+          : "Please enter your email address."
+      );
+      return;
+    }
+    // For Forgot Password, verify that an account actually exists before sending an OTP
+    if (mode === "forgot" && !checkAccountExists(otpChannel, currentOtpDestination)) {
+      setError(
+        otpChannel === "email"
+          ? "No GigaMart BD account found with this email address. Check your spelling or create a new account."
+          : "No GigaMart BD account found with this mobile number. Check your number or create a new account."
+      );
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch("/api/auth/send-otp", {
@@ -325,13 +365,30 @@ export default function AuthExperience({
       await handleVerifyOtp();
       return;
     }
-    const res = resetAccountPassword(currentOtpDestination, newPassword);
+    if (newPassword.length < 6) {
+      setError("New password must be at least 6 characters long.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError("Passwords do not match. Please re-enter the same new password.");
+      return;
+    }
+    const res = resetAccountPassword(currentOtpDestination, newPassword, {
+      autoLogin: autoLoginAfterReset,
+    });
     if (!res.ok) {
       setError(res.error || "Unable to reset password.");
       return;
     }
+    if (autoLoginAfterReset) {
+      onSuccess?.();
+      return;
+    }
     setIdentifier(currentOtpDestination);
     setLoginPassword("");
+    setResetSuccessBanner(
+      "Your new password is saved! Sign in below with your new password."
+    );
     switchMode("login");
     setLoginMethod("password");
   };
@@ -353,6 +410,7 @@ export default function AuthExperience({
   };
 
   const pwStrength = getPasswordStrength(signupPassword);
+  const resetPwStrength = getPasswordStrength(newPassword);
 
   const renderOtpChannelSwitcher = () => (
     <div className="otp-channel-pills" role="group" aria-label="Choose OTP delivery method">
@@ -446,9 +504,36 @@ export default function AuthExperience({
 
       {/* Animated Tab Body */}
       <div key={`${mode}-${loginMethod}`} className="auth-pane-animate">
+        {resetSuccessBanner && mode === "login" && (
+          <div className="auth-success-alert" role="status">
+            <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
+            <span>{resetSuccessBanner}</span>
+          </div>
+        )}
+
         {error && (
           <div className="auth-error-alert" role="alert">
-            {error}
+            <div>{error}</div>
+            {mode === "login" && error.toLowerCase().includes("incorrect password") && (
+              <button
+                type="button"
+                className="auth-inline-link"
+                style={{ marginTop: "6px", display: "inline-block" }}
+                onClick={() => switchMode("forgot")}
+              >
+                Forgot password? Click here to create a new password →
+              </button>
+            )}
+            {mode === "forgot" && error.toLowerCase().includes("no gigamart bd account") && (
+              <button
+                type="button"
+                className="auth-inline-link"
+                style={{ marginTop: "6px", display: "inline-block" }}
+                onClick={() => switchMode("signup")}
+              >
+                New to GigaMart BD? Create an account instead →
+              </button>
+            )}
           </div>
         )}
 
@@ -795,72 +880,168 @@ export default function AuthExperience({
         {/* ==================== FORGOT PASSWORD MODE ==================== */}
         {mode === "forgot" && (
           <form onSubmit={handleForgotSubmit} className="auth-form">
-            <p style={{ margin: "0 0 6px", fontSize: "12.5px", color: "#6b7280" }}>
-              Choose whether to receive your 6-digit password reset code via Phone SMS or Email.
-            </p>
-            {renderOtpChannelSwitcher()}
-
-            <div className="auth-field">
-              <label htmlFor="forgot-dest">
-                {otpChannel === "phone" ? "Registered Mobile Number" : "Registered Email Address"}
-              </label>
-              <div className="auth-phone-row">
-                {otpChannel === "phone" ? (
-                  <span className="auth-bd-prefix">BD +880</span>
-                ) : (
-                  <span className="auth-bd-prefix">
-                    <Mail size={13} />
-                  </span>
-                )}
-                <input
-                  id="forgot-dest"
-                  type={otpChannel === "phone" ? "tel" : "email"}
-                  required
-                  placeholder={otpChannel === "phone" ? "01711223344" : "tanvir@gigamartbd.com"}
-                  value={currentOtpDestination}
-                  onChange={(e) =>
-                    otpChannel === "phone"
-                      ? setOtpPhone(e.target.value)
-                      : setOtpEmail(e.target.value)
-                  }
-                  disabled={destVerified}
-                />
-                {!destVerified && (
-                  <button
-                    type="button"
-                    className="auth-send-otp-btn"
-                    disabled={busy || otpCountdown > 0}
-                    onClick={handleSendOtp}
-                  >
-                    {otpCountdown > 0 ? `${otpCountdown}s` : otpSent ? "Resend" : "Send OTP"}
-                  </button>
-                )}
+            {/* 3-Step Visual Progress Tracker */}
+            <div className="forgot-steps-bar" aria-label="Password reset progress">
+              <div className={`forgot-step ${!otpSent ? "active" : "done"}`}>
+                <span className="forgot-step-num">{otpSent ? "✓" : "1"}</span>
+                <span>Find Account</span>
+              </div>
+              <div className={`forgot-step ${otpSent && !destVerified ? "active" : destVerified ? "done" : ""}`}>
+                <span className="forgot-step-num">{destVerified ? "✓" : "2"}</span>
+                <span>Verify OTP</span>
+              </div>
+              <div className={`forgot-step ${destVerified ? "active" : ""}`}>
+                <span className="forgot-step-num">3</span>
+                <span>New Password</span>
               </div>
             </div>
 
-            {otpSent && !destVerified && (
-              <div className="auth-otp-section">
-                {renderOtpStatusBanner()}
-                <OtpSixBoxInput value={otpCode} onChange={setOtpCode} disabled={busy} />
-              </div>
-            )}
+            {!destVerified ? (
+              <>
+                <p style={{ margin: "0 0 6px", fontSize: "12.5px", color: "#4b5563", lineHeight: 1.45 }}>
+                  No need to contact support! Choose Phone SMS or Email to verify your account and create a new password in seconds.
+                </p>
+                {renderOtpChannelSwitcher()}
 
-            {destVerified && (
-              <div className="auth-field">
-                <label htmlFor="forgot-new-pw">Set New Password *</label>
-                <div className="auth-input-wrap">
-                  <Lock size={16} className="auth-input-icon" />
-                  <input
-                    id="forgot-new-pw"
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Enter new password (min 6 chars)"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                  />
+                <div className="auth-field">
+                  <label htmlFor="forgot-dest">
+                    {otpChannel === "phone" ? "Registered Mobile Number" : "Registered Email Address"}
+                  </label>
+                  <div className="auth-phone-row">
+                    {otpChannel === "phone" ? (
+                      <span className="auth-bd-prefix">BD +880</span>
+                    ) : (
+                      <span className="auth-bd-prefix">
+                        <Mail size={13} />
+                      </span>
+                    )}
+                    <input
+                      id="forgot-dest"
+                      type={otpChannel === "phone" ? "tel" : "email"}
+                      required
+                      placeholder={otpChannel === "phone" ? "01711223344" : "tanvir@gigamartbd.com"}
+                      value={currentOtpDestination}
+                      onChange={(e) =>
+                        otpChannel === "phone"
+                          ? setOtpPhone(e.target.value)
+                          : setOtpEmail(e.target.value)
+                      }
+                      disabled={otpSent && otpCountdown > 0}
+                    />
+                    <button
+                      type="button"
+                      className="auth-send-otp-btn"
+                      disabled={busy || otpCountdown > 0}
+                      onClick={handleSendOtp}
+                    >
+                      {otpCountdown > 0 ? `${otpCountdown}s` : otpSent ? "Resend" : "Send OTP"}
+                    </button>
+                  </div>
                 </div>
-              </div>
+
+                {otpSent && (
+                  <div className="auth-otp-section">
+                    {renderOtpStatusBanner()}
+                    <label className="auth-otp-label">
+                      Enter 6-Digit {otpChannel === "email" ? "Email" : "SMS"} Reset Code
+                    </label>
+                    <OtpSixBoxInput value={otpCode} onChange={setOtpCode} disabled={busy} />
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="auth-success-alert" style={{ marginBottom: "6px" }}>
+                  <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
+                  <span>
+                    Account verified ({maskedDest || currentOtpDestination}). Create your new password below.
+                  </span>
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="forgot-new-pw">Create New Password * (Min 6 characters)</label>
+                  <div className="auth-input-wrap">
+                    <Lock size={16} className="auth-input-icon" />
+                    <input
+                      id="forgot-new-pw"
+                      type={showNewPw ? "text" : "password"}
+                      required
+                      minLength={6}
+                      placeholder="Enter a strong new password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="auth-eye-btn"
+                      aria-label={showNewPw ? "Hide new password" : "Show new password"}
+                      onClick={() => setShowNewPw((v) => !v)}
+                    >
+                      {showNewPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  {newPassword && (
+                    <div className="pw-strength-wrap">
+                      <div className="pw-strength-track">
+                        <div
+                          className="pw-strength-bar"
+                          style={{ width: `${resetPwStrength.score}%`, background: resetPwStrength.color }}
+                        />
+                      </div>
+                      <span style={{ color: resetPwStrength.color, fontWeight: 700, fontSize: "11px" }}>
+                        {resetPwStrength.label}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="forgot-confirm-pw">Confirm New Password *</label>
+                  <div className="auth-input-wrap">
+                    <Lock size={16} className="auth-input-icon" />
+                    <input
+                      id="forgot-confirm-pw"
+                      type={showConfirmNewPw ? "text" : "password"}
+                      required
+                      minLength={6}
+                      placeholder="Re-enter your new password"
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="auth-eye-btn"
+                      aria-label={showConfirmNewPw ? "Hide confirm password" : "Show confirm password"}
+                      onClick={() => setShowConfirmNewPw((v) => !v)}
+                    >
+                      {showConfirmNewPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  {confirmNewPassword && (
+                    <div
+                      style={{
+                        fontSize: "11.5px",
+                        fontWeight: 600,
+                        marginTop: "4px",
+                        color: newPassword === confirmNewPassword ? "#0e7a40" : "#dc2626",
+                      }}
+                    >
+                      {newPassword === confirmNewPassword
+                        ? "✓ Passwords match"
+                        : "✕ Passwords do not match"}
+                    </div>
+                  )}
+                </div>
+
+                <label className="auth-terms-check" style={{ marginTop: "2px" }}>
+                  <input
+                    type="checkbox"
+                    checked={autoLoginAfterReset}
+                    onChange={(e) => setAutoLoginAfterReset(e.target.checked)}
+                  />
+                  <span>Sign me in automatically after saving my new password</span>
+                </label>
+              </>
             )}
 
             <button type="submit" className="auth-submit-btn" disabled={busy}>
@@ -871,11 +1052,29 @@ export default function AuthExperience({
               ) : !otpSent ? (
                 `SEND RESET CODE TO ${otpChannel.toUpperCase()}`
               ) : !destVerified ? (
-                "VERIFY CODE"
+                "VERIFY CODE & CONTINUE"
+              ) : autoLoginAfterReset ? (
+                "SAVE NEW PASSWORD & SIGN IN"
               ) : (
-                "UPDATE PASSWORD"
+                "SAVE NEW PASSWORD"
               )}
             </button>
+
+            <div
+              style={{
+                textAlign: "center",
+                fontSize: "11.5px",
+                color: "#6b7280",
+                marginTop: "6px",
+                lineHeight: 1.45,
+              }}
+            >
+              Lost access to both your phone &amp; email?{" "}
+              <Link href="/contact" style={{ color: "#f85606", fontWeight: 600 }}>
+                Contact Support
+              </Link>{" "}
+              for manual recovery.
+            </div>
           </form>
         )}
 

@@ -113,6 +113,7 @@ interface StoreContextType {
   setQuickViewProduct: (product: Product | null) => void;
 
   user: UserProfile | null;
+  customers: UserProfile[];
   loginUser: (profile: UserProfile) => void;
   logoutUser: () => void;
   updateUserProfile: (patch: Partial<UserProfile>) => void;
@@ -125,7 +126,14 @@ interface StoreContextType {
   }) => AuthResult;
   authenticateWithPassword: (identifier: string, password: string) => AuthResult;
   authenticateWithOtp: (channel: "phone" | "email", destination: string) => UserProfile;
-  resetAccountPassword: (identifier: string, newPassword: string) => AuthResult;
+  checkAccountExists: (channel: "phone" | "email", destination: string) => boolean;
+  resetAccountPassword: (
+    identifier: string,
+    newPassword: string,
+    options?: { autoLogin?: boolean }
+  ) => AuthResult;
+  adminResetCustomerPassword: (identifier: string, newPassword: string) => AuthResult;
+  deleteCustomerAccount: (phone: string) => void;
 
   authModalMode: "login" | "signup" | null;
   authPromptMessage: string | null;
@@ -809,12 +817,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const loginUser = useCallback(
     (profile: UserProfile) => {
+      const normalizedPhone = normalizeBdPhone(profile.phone);
+      const normalizedEmail = (profile.email || "").trim().toLowerCase();
       const hydratedProfile: UserProfile = {
         ...profile,
+        phone: normalizedPhone || profile.phone,
+        email: normalizedEmail || profile.email,
         joinedAt: profile.joinedAt || new Date().toISOString(),
         points: profile.points ?? 200,
         verified: profile.verified ?? true,
       };
+      setAccounts((prev) => {
+        const exists = prev.some(
+          (a) =>
+            (normalizedPhone && normalizeBdPhone(a.phone) === normalizedPhone) ||
+            (normalizedEmail && a.email.toLowerCase() === normalizedEmail)
+        );
+        if (exists) return prev;
+        return [
+          {
+            ...hydratedProfile,
+            password: Math.random().toString(36).slice(2, 12),
+          },
+          ...prev,
+        ];
+      });
       setUser(hydratedProfile);
       setAuthModalMode(null);
       setAuthPromptMessage(null);
@@ -992,8 +1019,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [accounts, flushPendingCartOnAuth, showToast]
   );
 
+  const checkAccountExists = useCallback(
+    (channel: "phone" | "email", destination: string): boolean => {
+      const cleaned = destination.trim();
+      if (!cleaned) return false;
+      if (channel === "email") {
+        const lower = cleaned.toLowerCase();
+        return accounts.some((a) => a.email.toLowerCase() === lower);
+      }
+      const norm = normalizeBdPhone(cleaned);
+      return accounts.some((a) => normalizeBdPhone(a.phone) === norm);
+    },
+    [accounts]
+  );
+
   const resetAccountPassword = useCallback(
-    (rawIdentifier: string, newPassword: string): AuthResult => {
+    (
+      rawIdentifier: string,
+      newPassword: string,
+      options?: { autoLogin?: boolean }
+    ): AuthResult => {
       const cleaned = rawIdentifier.trim();
       const isEmail = cleaned.includes("@");
       const normPhone = isEmail ? "" : normalizeBdPhone(cleaned);
@@ -1003,13 +1048,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: "New password must be at least 6 characters." };
       }
 
-      const exists = accounts.some((a) =>
+      const target = accounts.find((a) =>
         isEmail
           ? a.email.toLowerCase() === normEmail
           : normalizeBdPhone(a.phone) === normPhone
       );
 
-      if (!exists) {
+      if (!target) {
         return {
           ok: false,
           error: isEmail
@@ -1027,11 +1072,72 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             : a
         )
       );
-      showToast("পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে! এখন লগইন করুন।");
+
+      if (options?.autoLogin) {
+        const { password: _unusedPassword, ...publicProfile } = target;
+        void _unusedPassword;
+        setUser(publicProfile);
+        setAuthModalMode(null);
+        setAuthPromptMessage(null);
+        flushPendingCartOnAuth();
+        showToast(`পাসওয়ার্ড আপডেট হয়েছে এবং লগইন সম্পন্ন হয়েছে, ${publicProfile.name}!`);
+      } else {
+        showToast("পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে! এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন।");
+      }
+      return { ok: true };
+    },
+    [accounts, flushPendingCartOnAuth, showToast]
+  );
+
+  const adminResetCustomerPassword = useCallback(
+    (rawIdentifier: string, newPassword: string): AuthResult => {
+      const cleaned = rawIdentifier.trim();
+      const isEmail = cleaned.includes("@");
+      const normPhone = isEmail ? "" : normalizeBdPhone(cleaned);
+      const normEmail = isEmail ? cleaned.toLowerCase() : "";
+
+      if (newPassword.length < 6) {
+        return { ok: false, error: "Temporary password must be at least 6 characters." };
+      }
+
+      const exists = accounts.some((a) =>
+        isEmail
+          ? a.email.toLowerCase() === normEmail
+          : normalizeBdPhone(a.phone) === normPhone
+      );
+      if (!exists) {
+        return { ok: false, error: "Customer account not found." };
+      }
+
+      setAccounts((prev) =>
+        prev.map((a) =>
+          (isEmail
+            ? a.email.toLowerCase() === normEmail
+            : normalizeBdPhone(a.phone) === normPhone)
+            ? { ...a, password: newPassword }
+            : a
+        )
+      );
+      showToast("Customer password updated! Share the new temporary password securely.");
       return { ok: true };
     },
     [accounts, showToast]
   );
+
+  const deleteCustomerAccount = useCallback(
+    (phone: string) => {
+      const norm = normalizeBdPhone(phone);
+      setAccounts((prev) => prev.filter((a) => normalizeBdPhone(a.phone) !== norm));
+      setUser((prev) => (prev && normalizeBdPhone(prev.phone) === norm ? null : prev));
+      showToast("Customer account removed.");
+    },
+    [showToast]
+  );
+
+  const customers: UserProfile[] = accounts.map(({ password: _unusedPw, ...rest }) => {
+    void _unusedPw;
+    return rest;
+  });
 
   return (
     <StoreContext.Provider
@@ -1074,13 +1180,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         quickViewProduct,
         setQuickViewProduct,
         user,
+        customers,
         loginUser,
         logoutUser,
         updateUserProfile,
         registerAccount,
         authenticateWithPassword,
         authenticateWithOtp,
+        checkAccountExists,
         resetAccountPassword,
+        adminResetCustomerPassword,
+        deleteCustomerAccount,
         authModalMode,
         authPromptMessage,
         consumePendingCheckoutRedirect,

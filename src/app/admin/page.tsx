@@ -30,6 +30,8 @@ import {
   XCircle,
   Clock,
   User,
+  Users,
+  KeyRound,
 } from "lucide-react";
 import {
   COUPONS,
@@ -71,6 +73,7 @@ function AdminDashboardInner({
     removeSubcategory,
     products,
     orders,
+    customers,
     contactMessages,
     updateOrderStatus,
     deleteOrder,
@@ -81,10 +84,12 @@ function AdminDashboardInner({
     resetDefaultProducts,
     toggleMessageStatus,
     deleteContactMessage,
+    adminResetCustomerPassword,
+    deleteCustomerAccount,
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<
-    "orders" | "products" | "subcategories" | "messages" | "settings"
+    "orders" | "customers" | "products" | "subcategories" | "messages" | "settings"
   >("orders");
   const [newSubcatBySlug, setNewSubcatBySlug] = useState<Record<string, string>>({});
 
@@ -101,6 +106,13 @@ function AdminDashboardInner({
   // Order Manager Dedicated Sections & Search
   const [orderSearch, setOrderSearch] = useState("");
   const [orderSection, setOrderSection] = useState<OrderSectionKey>("all");
+
+  // Customer Directory Search & Support Password Reset State
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [resetPwCustomerPhone, setResetPwCustomerPhone] = useState<string | null>(null);
+  const [tempPasswordInput, setTempPasswordInput] = useState("");
+  const [resetPwError, setResetPwError] = useState<string | null>(null);
+  const [confirmDeleteCustPhone, setConfirmDeleteCustPhone] = useState<string | null>(null);
 
   // Reset confirmation
   const [confirmReset, setConfirmReset] = useState(false);
@@ -199,8 +211,8 @@ function AdminDashboardInner({
         </button>
       </div>
 
-      {/* Live Revenue & Inventory KPIs */}
-      <div className="kpi-grid">
+      {/* Live Revenue, Customers & Inventory KPIs */}
+      <div className="kpi-grid kpi-grid-5">
         <div className="kpi-card">
           <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
             <TrendingUp size={14} color="#0e7a40" /> Active Order Volume
@@ -215,14 +227,39 @@ function AdminDashboardInner({
           </div>
           <div className="kpi-value">{formatBDT(paidRevenue)}</div>
         </div>
-        <div className="kpi-card">
+        <button
+          type="button"
+          className="kpi-card kpi-card-clickable"
+          onClick={() => {
+            setActiveTab("orders");
+            setOrderSection("new");
+          }}
+        >
           <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
             <ShoppingBag size={14} color="#f85606" /> New / Pending Orders
           </div>
           <div className="kpi-value" style={{ color: "#f85606" }}>
-            {newOrdersCount} <span style={{ fontSize: "12.5px", color: "#64748b", fontWeight: 600 }}>/ {orders.length} total</span>
+            {newOrdersCount}{" "}
+            <span style={{ fontSize: "12.5px", color: "#64748b", fontWeight: 600 }}>
+              / {orders.length} total
+            </span>
           </div>
-        </div>
+        </button>
+        <button
+          type="button"
+          className="kpi-card kpi-card-clickable"
+          onClick={() => setActiveTab("customers")}
+        >
+          <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+            <Users size={14} color="#7e22ce" /> Registered Customers
+          </div>
+          <div className="kpi-value" style={{ color: "#7e22ce" }}>
+            {customers.length}{" "}
+            <span style={{ fontSize: "12.5px", color: "#64748b", fontWeight: 600 }}>
+              accounts
+            </span>
+          </div>
+        </button>
         <div className="kpi-card">
           <div className="kpi-label" style={{ display: "flex", alignItems: "center", gap: "5px" }}>
             <Package size={14} color="#2563eb" /> Products ({lowStockCount} Low Stock)
@@ -253,6 +290,13 @@ function AdminDashboardInner({
               {newOrdersCount} New
             </span>
           )}
+        </button>
+        <button
+          type="button"
+          className={activeTab === "customers" ? "btn-primary" : "btn-outline"}
+          onClick={() => setActiveTab("customers")}
+        >
+          <Users size={15} /> Customers ({customers.length})
         </button>
         <button
           type="button"
@@ -1226,6 +1270,374 @@ function AdminDashboardInner({
                         </div>
                       </div>
                     </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* ==================== TAB 2.5: REGISTERED CUSTOMERS DIRECTORY ==================== */}
+      {activeTab === "customers" && (() => {
+        const cleanDigits = (raw: string) => raw.replace(/\D/g, "").slice(-11);
+        const toWaDigits = (raw: string) => {
+          const d = raw.replace(/\D/g, "");
+          if (d.startsWith("01") && d.length === 11) return `88${d}`;
+          return d;
+        };
+
+        const q = customerSearch.trim().toLowerCase();
+        const filteredCustomers = customers.filter((c) => {
+          if (!q) return true;
+          return (
+            c.name.toLowerCase().includes(q) ||
+            c.phone.toLowerCase().includes(q) ||
+            c.email.toLowerCase().includes(q)
+          );
+        });
+
+        const verifiedCount = customers.filter((c) => c.verified).length;
+        const customersWithOrders = customers.filter((c) => {
+          const cPhone = cleanDigits(c.phone);
+          const cEmail = c.email.toLowerCase();
+          return orders.some(
+            (o) =>
+              (cPhone && cleanDigits(o.phone) === cPhone) ||
+              (o.email && o.email.toLowerCase() === cEmail)
+          );
+        }).length;
+
+        return (
+          <div className="panel-card">
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "12px",
+                marginBottom: "16px",
+              }}
+            >
+              <div>
+                <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
+                  <Users size={19} color="#7e22ce" />
+                  <span>Registered Customer Accounts ({customers.length})</span>
+                </h2>
+                <p style={{ margin: "3px 0 0", fontSize: "12.5px", color: "#64748b" }}>
+                  Track every customer who opened an account, inspect their order history, and assist with password recovery if needed.
+                </p>
+              </div>
+
+              <div style={{ position: "relative", minWidth: "240px", flex: "0 1 320px" }}>
+                <Search
+                  size={15}
+                  color="#64748b"
+                  style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }}
+                />
+                <input
+                  type="text"
+                  className="input-field"
+                  style={{ paddingLeft: "32px", width: "100%" }}
+                  placeholder="Search customer name, phone, email..."
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Customer Summary Strip */}
+            <div className="admin-cust-stats-row">
+              <div className="admin-cust-stat-box">
+                <span className="admin-cust-stat-label">Total Accounts Opened</span>
+                <strong className="admin-cust-stat-val" style={{ color: "#7e22ce" }}>
+                  {customers.length}
+                </strong>
+              </div>
+              <div className="admin-cust-stat-box">
+                <span className="admin-cust-stat-label">OTP / Verified Accounts</span>
+                <strong className="admin-cust-stat-val" style={{ color: "#0e7a40" }}>
+                  {verifiedCount}
+                </strong>
+              </div>
+              <div className="admin-cust-stat-box">
+                <span className="admin-cust-stat-label">Customers With Orders</span>
+                <strong className="admin-cust-stat-val" style={{ color: "#f85606" }}>
+                  {customersWithOrders}
+                </strong>
+              </div>
+              <div className="admin-cust-stat-box">
+                <span className="admin-cust-stat-label">Self-Service Password Reset</span>
+                <strong className="admin-cust-stat-val" style={{ color: "#2563eb", fontSize: "14px" }}>
+                  Phone &amp; Email OTP Active
+                </strong>
+              </div>
+            </div>
+
+            {filteredCustomers.length === 0 ? (
+              <div
+                style={{
+                  textAlign: "center",
+                  padding: "36px 18px",
+                  background: "#f8fafc",
+                  borderRadius: "10px",
+                  border: "1px dashed #cbd5e1",
+                  color: "#64748b",
+                }}
+              >
+                <Users size={30} color="#94a3b8" style={{ marginBottom: "8px" }} />
+                <div style={{ fontWeight: 700, color: "#334155" }}>
+                  No customer accounts found{customerSearch.trim() ? ` matching "${customerSearch.trim()}"` : ""}
+                </div>
+              </div>
+            ) : (
+              <div className="admin-customer-cards-list">
+                {filteredCustomers.map((cust) => {
+                  const custPhoneKey = cleanDigits(cust.phone);
+                  const custOrders = orders.filter(
+                    (o) =>
+                      (custPhoneKey && cleanDigits(o.phone) === custPhoneKey) ||
+                      (o.email && o.email.toLowerCase() === cust.email.toLowerCase())
+                  );
+                  const custSpent = custOrders
+                    .filter((o) => o.status !== "Cancelled" && o.status !== "Returned")
+                    .reduce((s, o) => s + o.total, 0);
+                  const isResetOpen = resetPwCustomerPhone === cust.phone;
+                  const isDeleteOpen = confirmDeleteCustPhone === cust.phone;
+
+                  return (
+                    <div key={`${cust.phone}-${cust.email}`} className="admin-customer-card">
+                      <div className="admin-customer-card-main">
+                        <div className="admin-customer-avatar">
+                          {cust.name.trim().charAt(0).toUpperCase() || "U"}
+                        </div>
+
+                        <div style={{ flex: 1, minWidth: "220px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                            <strong style={{ fontSize: "15px", color: "#0f172a" }}>{cust.name}</strong>
+                            {cust.verified && (
+                              <span className="status-pill status-Delivered" style={{ fontSize: "10.5px" }}>
+                                Verified
+                              </span>
+                            )}
+                            <span
+                              style={{
+                                fontSize: "10.5px",
+                                fontWeight: 700,
+                                textTransform: "uppercase",
+                                padding: "2px 8px",
+                                borderRadius: "999px",
+                                background: "#f1f5f9",
+                                color: "#475569",
+                              }}
+                            >
+                              {cust.provider || "password"}
+                            </span>
+                          </div>
+
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "12px",
+                              flexWrap: "wrap",
+                              marginTop: "6px",
+                              fontSize: "12.5px",
+                              color: "#334155",
+                            }}
+                          >
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontWeight: 600 }}>
+                              <Phone size={13} color="#0e7a40" /> {cust.phone}
+                            </span>
+                            <a
+                              href={`tel:${cust.phone}`}
+                              style={{
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                color: "#0e7a40",
+                                background: "#ecfdf5",
+                                border: "1px solid #bbf7d0",
+                                padding: "1px 8px",
+                                borderRadius: "999px",
+                                textDecoration: "none",
+                              }}
+                            >
+                              Call
+                            </a>
+                            <a
+                              href={`https://wa.me/${toWaDigits(cust.phone)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                color: "#15803d",
+                                background: "#f0fdf4",
+                                border: "1px solid #86efac",
+                                padding: "1px 8px",
+                                borderRadius: "999px",
+                                textDecoration: "none",
+                              }}
+                            >
+                              WhatsApp
+                            </a>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", color: "#475569" }}>
+                              <Mail size={13} color="#64748b" /> {cust.email}
+                            </span>
+                          </div>
+
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "14px",
+                              flexWrap: "wrap",
+                              marginTop: "6px",
+                              fontSize: "12px",
+                              color: "#64748b",
+                            }}
+                          >
+                            <span>
+                              Joined:{" "}
+                              <strong>
+                                {cust.joinedAt
+                                  ? new Date(cust.joinedAt).toLocaleDateString()
+                                  : "Recently"}
+                              </strong>
+                            </span>
+                            <span>
+                              Orders: <strong style={{ color: "#0f172a" }}>{custOrders.length}</strong>
+                            </span>
+                            <span>
+                              Total Spent:{" "}
+                              <strong style={{ color: "#0e7a40" }}>{formatBDT(custSpent)}</strong>
+                            </span>
+                            <span>
+                              Reward Points: <strong>{cust.points ?? 0} pts</strong>
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Customer Support & Management Actions */}
+                        <div style={{ display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="btn-outline"
+                            style={{ padding: "6px 10px", fontSize: "12px" }}
+                            onClick={() => {
+                              setOrderSection("all");
+                              setOrderSearch(cust.phone);
+                              setActiveTab("orders");
+                            }}
+                          >
+                            <ShoppingBag size={13} /> View Orders ({custOrders.length})
+                          </button>
+
+                          <button
+                            type="button"
+                            className="btn-outline"
+                            style={{ padding: "6px 10px", fontSize: "12px", borderColor: "#f85606", color: "#f85606" }}
+                            onClick={() => {
+                              setResetPwCustomerPhone(isResetOpen ? null : cust.phone);
+                              setTempPasswordInput("");
+                              setResetPwError(null);
+                            }}
+                          >
+                            <KeyRound size={13} /> Reset Password
+                          </button>
+
+                          {!isDeleteOpen ? (
+                            <button
+                              type="button"
+                              className="btn-danger-soft"
+                              title="Remove customer account"
+                              onClick={() => setConfirmDeleteCustPhone(cust.phone)}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          ) : (
+                            <div style={{ display: "inline-flex", gap: "4px", alignItems: "center" }}>
+                              <button
+                                type="button"
+                                className="admin-quick-btn cancel"
+                                style={{ padding: "5px 9px", fontSize: "11.5px" }}
+                                onClick={() => {
+                                  deleteCustomerAccount(cust.phone);
+                                  setConfirmDeleteCustPhone(null);
+                                }}
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-outline"
+                                style={{ padding: "5px 8px", fontSize: "11.5px" }}
+                                onClick={() => setConfirmDeleteCustPhone(null)}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Inline Admin-Assisted Password Reset Box */}
+                      {isResetOpen && (
+                        <form
+                          className="admin-cust-reset-box"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const res = adminResetCustomerPassword(cust.phone, tempPasswordInput);
+                            if (!res.ok) {
+                              setResetPwError(res.error || "Unable to reset password.");
+                              return;
+                            }
+                            setResetPwError(null);
+                            setTempPasswordInput("");
+                            setResetPwCustomerPhone(null);
+                          }}
+                        >
+                          <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a" }}>
+                            Support Password Reset for {cust.name} ({cust.phone})
+                          </div>
+                          <div style={{ fontSize: "11.5px", color: "#64748b" }}>
+                            Customers can normally self-reset via &quot;Forgot Password&quot; (SMS/Email OTP). Use this if a customer lost access to their phone/email and contacted you.
+                          </div>
+                          {resetPwError && (
+                            <div style={{ fontSize: "12px", color: "#dc2626", fontWeight: 600 }}>
+                              {resetPwError}
+                            </div>
+                          )}
+                          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                            <input
+                              type="text"
+                              className="input-field"
+                              style={{ maxWidth: "240px" }}
+                              placeholder="Enter new temporary password (min 6 chars)"
+                              value={tempPasswordInput}
+                              onChange={(e) => setTempPasswordInput(e.target.value)}
+                              minLength={6}
+                              required
+                            />
+                            <button type="submit" className="btn-green" style={{ padding: "8px 14px", fontSize: "12.5px" }}>
+                              Save New Password
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-outline"
+                              style={{ padding: "8px 12px", fontSize: "12.5px" }}
+                              onClick={() => {
+                                setResetPwCustomerPhone(null);
+                                setResetPwError(null);
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
                   );
                 })}
               </div>
