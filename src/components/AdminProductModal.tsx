@@ -16,7 +16,8 @@ import {
   Layers,
   ListChecks,
 } from "lucide-react";
-import { BRANDS, CATEGORIES, Product, ProductColor } from "@/data/catalog";
+import { BRANDS, Product, ProductColor } from "@/data/catalog";
+import { useStore } from "@/context/StoreContext";
 
 interface AdminProductModalProps {
   mode: "create" | "edit";
@@ -76,8 +77,9 @@ export default function AdminProductModal({
   onClose,
   onSave,
 }: AdminProductModalProps) {
-  const defaultCat = initialProduct?.categorySlug || CATEGORIES[0].slug;
-  const defaultCatObj = CATEGORIES.find((c) => c.slug === defaultCat) || CATEGORIES[0];
+  const { categories } = useStore();
+  const defaultCat = initialProduct?.categorySlug || categories[0].slug;
+  const defaultCatObj = categories.find((c) => c.slug === defaultCat) || categories[0];
 
   const [title, setTitle] = useState(initialProduct?.title || "");
   const [bnTitle, setBnTitle] = useState(initialProduct?.bnTitle || "");
@@ -85,11 +87,16 @@ export default function AdminProductModal({
   const [subcategory, setSubcategory] = useState(
     initialProduct?.subcategory || defaultCatObj.subcategories[0] || "General"
   );
-  const [brand, setBrand] = useState(initialProduct?.brand || BRANDS[0].name);
+  const [customSubcategory, setCustomSubcategory] = useState("");
+  const isKnownBrand =
+    initialProduct &&
+    (initialProduct.brand === "No Brand" ||
+      BRANDS.some((b) => b.name === initialProduct.brand));
+  const [brand, setBrand] = useState(
+    initialProduct ? (isKnownBrand ? initialProduct.brand : "No Brand") : BRANDS[0].name
+  );
   const [customBrand, setCustomBrand] = useState(
-    initialProduct && !BRANDS.some((b) => b.name === initialProduct.brand)
-      ? initialProduct.brand
-      : ""
+    initialProduct && !isKnownBrand ? initialProduct.brand : ""
   );
 
   const [price, setPrice] = useState(initialProduct ? String(initialProduct.price) : "");
@@ -142,13 +149,14 @@ export default function AdminProductModal({
   const [formError, setFormError] = useState<string | null>(null);
 
   const activeCategoryObj =
-    CATEGORIES.find((c) => c.slug === categorySlug) || CATEGORIES[0];
+    categories.find((c) => c.slug === categorySlug) || categories[0];
 
   const handleCategoryChange = (nextSlug: string) => {
     setCategorySlug(nextSlug);
-    const cat = CATEGORIES.find((c) => c.slug === nextSlug);
+    const cat = categories.find((c) => c.slug === nextSlug);
     if (cat && cat.subcategories[0]) {
       setSubcategory(cat.subcategories[0]);
+      setCustomSubcategory("");
     }
   };
 
@@ -261,7 +269,12 @@ export default function AdminProductModal({
       return;
     }
 
-    const finalBrand = customBrand.trim() || brand;
+    const finalBrand = customBrand.trim() || brand || "No Brand";
+    const finalSubcategory =
+      customSubcategory.trim() ||
+      subcategory.trim() ||
+      activeCategoryObj.subcategories[0] ||
+      "General";
     const numDiscount = Math.max(0, Math.min(90, Number(discountPercent) || 0));
     let numOld = Number(oldPrice) || numPrice;
     if (numOld < numPrice && numDiscount > 0) {
@@ -280,12 +293,14 @@ export default function AdminProductModal({
         ? initialProduct.slug
         : makeProductSlug(title);
 
+    const brandLabelForDesc = finalBrand === "No Brand" ? "GigaMart BD" : finalBrand;
+
     const payload: Omit<Product, "id"> = {
       slug,
       title: title.trim(),
       bnTitle: bnTitle.trim() || title.trim(),
       categorySlug,
-      subcategory: subcategory.trim() || activeCategoryObj.subcategories[0] || "General",
+      subcategory: finalSubcategory,
       brand: finalBrand,
       price: numPrice,
       oldPrice: numOld,
@@ -301,16 +316,17 @@ export default function AdminProductModal({
       variants: cleanVariants,
       description:
         description.trim() ||
-        `${title.trim()} by ${finalBrand} — 100% authentic quality product available at GigaMart BD.`,
+        `${title.trim()} — 100% quality checked product available at ${brandLabelForDesc}.`,
       bnDescription:
         bnDescription.trim() ||
-        `${finalBrand} এর শতভাগ আসল পণ্য — সারা বাংলাদেশে দ্রুত হোম ডেলিভারি।`,
+        `${brandLabelForDesc} এর মানসম্মত পণ্য — সারা বাংলাদেশে দ্রুত হোম ডেলিভারি।`,
       specs:
         cleanSpecs.length > 0
           ? cleanSpecs
           : [
               { label: "Brand", value: finalBrand },
               { label: "Category", value: activeCategoryObj.name },
+              { label: "Subcategory", value: finalSubcategory },
             ],
     };
 
@@ -355,7 +371,7 @@ export default function AdminProductModal({
           {/* SECTION 1: Core Titles & Classification */}
           <div className="admin-editor-section">
             <h3>
-              <Layers size={15} color="#f85606" /> Basic Information
+              <Layers size={15} color="#f85606" /> Basic Information, Subcategory &amp; Brand
             </h3>
             <div className="form-grid-2">
               <div className="form-group">
@@ -389,7 +405,7 @@ export default function AdminProductModal({
                   value={categorySlug}
                   onChange={(e) => handleCategoryChange(e.target.value)}
                 >
-                  {CATEGORIES.map((c) => (
+                  {categories.map((c) => (
                     <option key={c.slug} value={c.slug}>
                       {c.name}
                     </option>
@@ -397,19 +413,35 @@ export default function AdminProductModal({
                 </select>
               </div>
               <div className="form-group">
-                <label htmlFor="ed-subcat">Subcategory</label>
-                <input
+                <label htmlFor="ed-subcat">Subcategory *</label>
+                <select
                   id="ed-subcat"
-                  list="subcat-suggestions"
                   className="input-field"
                   value={subcategory}
-                  onChange={(e) => setSubcategory(e.target.value)}
-                />
-                <datalist id="subcat-suggestions">
+                  onChange={(e) => {
+                    setSubcategory(e.target.value);
+                    setCustomSubcategory("");
+                  }}
+                >
                   {activeCategoryObj.subcategories.map((sc) => (
-                    <option key={sc} value={sc} />
+                    <option key={sc} value={sc}>
+                      {sc}
+                    </option>
                   ))}
-                </datalist>
+                  {!activeCategoryObj.subcategories.includes(subcategory) && subcategory && (
+                    <option value={subcategory}>{subcategory}</option>
+                  )}
+                </select>
+              </div>
+              <div className="form-group">
+                <label htmlFor="ed-custom-subcat">Or Add New Subcategory (Optional)</label>
+                <input
+                  id="ed-custom-subcat"
+                  className="input-field"
+                  placeholder={`New subcategory under ${activeCategoryObj.name}`}
+                  value={customSubcategory}
+                  onChange={(e) => setCustomSubcategory(e.target.value)}
+                />
               </div>
               <div className="form-group">
                 <label htmlFor="ed-brand">Brand</label>
@@ -422,6 +454,7 @@ export default function AdminProductModal({
                     setCustomBrand("");
                   }}
                 >
+                  <option value="No Brand">No Brand (Unbranded / Generic)</option>
                   {BRANDS.map((b) => (
                     <option key={b.slug} value={b.name}>
                       {b.name}
@@ -429,12 +462,12 @@ export default function AdminProductModal({
                   ))}
                 </select>
               </div>
-              <div className="form-group">
-                <label htmlFor="ed-custom-brand">Or Custom Brand Name</label>
+              <div className="form-group" style={{ gridColumn: "1 / -1" }}>
+                <label htmlFor="ed-custom-brand">Or Enter Custom Brand Name (Optional)</label>
                 <input
                   id="ed-custom-brand"
                   className="input-field"
-                  placeholder="Type custom brand (optional)"
+                  placeholder="Leave blank to use selected brand or 'No Brand'"
                   value={customBrand}
                   onChange={(e) => setCustomBrand(e.target.value)}
                 />

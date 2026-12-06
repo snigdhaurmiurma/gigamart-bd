@@ -1,7 +1,9 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import {
+  CATEGORIES,
+  Category,
   CartItem,
   ContactMessage,
   INITIAL_ORDERS,
@@ -36,6 +38,13 @@ export interface AuthResult {
   error?: string;
 }
 
+interface PendingCartAction {
+  product: Product;
+  variant?: string;
+  quantity: number;
+  goToCheckout?: boolean;
+}
+
 interface PlaceOrderPayload {
   customerName: string;
   phone: string;
@@ -52,6 +61,10 @@ interface PlaceOrderPayload {
 }
 
 interface StoreContextType {
+  categories: Category[];
+  addSubcategory: (categorySlug: string, name: string) => void;
+  removeSubcategory: (categorySlug: string, name: string) => void;
+
   products: Product[];
   addProduct: (product: Omit<Product, "id">) => void;
   updateProduct: (id: string, patch: Partial<Product>) => void;
@@ -62,7 +75,12 @@ interface StoreContextType {
   cart: CartItem[];
   cartCount: number;
   cartTotal: number;
-  addToCart: (product: Product, variant?: string, quantity?: number) => void;
+  addToCart: (
+    product: Product,
+    variant?: string,
+    quantity?: number,
+    options?: { goToCheckout?: boolean }
+  ) => boolean;
   removeFromCart: (productId: string, variant: string) => void;
   updateQuantity: (productId: string, variant: string, quantity: number) => void;
   clearCart: () => void;
@@ -110,7 +128,9 @@ interface StoreContextType {
   resetAccountPassword: (identifier: string, newPassword: string) => AuthResult;
 
   authModalMode: "login" | "signup" | null;
-  openAuthModal: (mode: "login" | "signup") => void;
+  authPromptMessage: string | null;
+  consumePendingCheckoutRedirect: () => boolean;
+  openAuthModal: (mode: "login" | "signup", promptMsg?: string) => void;
   closeAuthModal: () => void;
 
   toastMessage: string | null;
@@ -123,6 +143,7 @@ interface StoreContextType {
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
+  CATEGORIES: "gigamart_bd_categories_v2",
   CART: "gigamart_bd_cart_v3",
   PRODUCTS: "gigamart_bd_products_v3",
   ORDERS: "gigamart_bd_orders_v3",
@@ -167,6 +188,7 @@ const DEFAULT_ADDRESSES: SavedAddress[] = [
 ];
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [categories, setCategories] = useState<Category[]>(CATEGORIES);
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
@@ -187,6 +209,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [authModalMode, setAuthModalMode] = useState<"login" | "signup" | null>(null);
+  const [authPromptMessage, setAuthPromptMessage] = useState<string | null>(null);
+  const pendingCartRef = useRef<PendingCartAction | null>(null);
+  const pendingCheckoutRedirectRef = useRef<boolean>(false);
+
   const [hydrated, setHydrated] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -196,6 +222,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     queueMicrotask(() => {
       if (!active) return;
       try {
+        const savedCategories = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
+        if (savedCategories) {
+          const parsed = JSON.parse(savedCategories);
+          if (Array.isArray(parsed) && parsed.length > 0) setCategories(parsed);
+        }
+
         const savedCart = localStorage.getItem(STORAGE_KEYS.CART);
         if (savedCart) setCart(JSON.parse(savedCart));
 
@@ -253,6 +285,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
+      localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(categories));
       localStorage.setItem(STORAGE_KEYS.CART, JSON.stringify(cart));
       localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
       localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
@@ -267,7 +300,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         localStorage.removeItem(STORAGE_KEYS.USER);
       }
     } catch {}
-  }, [cart, products, orders, wishlist, reviews, addresses, contactMessages, accounts, user, hydrated]);
+  }, [categories, cart, products, orders, wishlist, reviews, addresses, contactMessages, accounts, user, hydrated]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -275,24 +308,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!toastMessage) return;
-    const t = setTimeout(() => setToastMessage(null), 3200);
+    const t = setTimeout(() => setToastMessage(null), 3400);
     return () => clearTimeout(t);
   }, [toastMessage]);
 
-  const openAuthModal = useCallback((mode: "login" | "signup") => {
+  const openAuthModal = useCallback((mode: "login" | "signup", promptMsg?: string) => {
+    setAuthPromptMessage(promptMsg || null);
     setAuthModalMode(mode);
   }, []);
 
   const closeAuthModal = useCallback(() => {
     setAuthModalMode(null);
+    setAuthPromptMessage(null);
   }, []);
 
-  const addToCart = useCallback(
+  const consumePendingCheckoutRedirect = useCallback(() => {
+    const val = pendingCheckoutRedirectRef.current;
+    pendingCheckoutRedirectRef.current = false;
+    return val;
+  }, []);
+
+  const commitItemToCart = useCallback(
     (product: Product, variant?: string, quantity = 1) => {
-      if (product.stock <= 0) {
-        showToast("দুঃখিত, এই পণ্যটি বর্তমানে স্টক আউট।");
-        return;
-      }
       const chosenVariant = variant || product.variants[0] || "Standard";
       setCart((prev) => {
         const idx = prev.findIndex(
@@ -320,9 +357,54 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           },
         ];
       });
-      showToast(`"${product.title}" কার্টে যোগ হয়েছে!`);
     },
-    [showToast]
+    []
+  );
+
+  const flushPendingCartOnAuth = useCallback(() => {
+    const pending = pendingCartRef.current;
+    if (!pending) return;
+    pendingCartRef.current = null;
+    commitItemToCart(pending.product, pending.variant, pending.quantity);
+    if (pending.goToCheckout) {
+      pendingCheckoutRedirectRef.current = true;
+    }
+  }, [commitItemToCart]);
+
+  const addToCart = useCallback(
+    (
+      product: Product,
+      variant?: string,
+      quantity = 1,
+      options?: { goToCheckout?: boolean }
+    ): boolean => {
+      if (product.stock <= 0) {
+        showToast("দুঃখিত, এই পণ্যটি বর্তমানে স্টক আউট।");
+        return false;
+      }
+
+      // Customer MUST be logged in (or create an account) to add to cart or place an order
+      if (!user) {
+        pendingCartRef.current = {
+          product,
+          variant,
+          quantity,
+          goToCheckout: Boolean(options?.goToCheckout),
+        };
+        const msg = options?.goToCheckout
+          ? `Please Login or Create an Account to order "${product.title}".`
+          : `Please Login or Create an Account to add "${product.title}" to your cart.`;
+        setAuthPromptMessage(msg);
+        setAuthModalMode("login");
+        showToast("কার্টে যোগ বা অর্ডার করতে অনুগ্রহ করে লগইন অথবা নতুন অ্যাকাউন্ট তৈরি করুন।");
+        return false;
+      }
+
+      commitItemToCart(product, variant, quantity);
+      showToast(`"${product.title}" কার্টে যোগ হয়েছে!`);
+      return true;
+    },
+    [user, commitItemToCart, showToast]
   );
 
   const removeFromCart = useCallback((productId: string, variant: string) => {
@@ -352,6 +434,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const cartTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+  const addSubcategory = useCallback(
+    (categorySlug: string, rawName: string) => {
+      const cleaned = rawName.trim();
+      if (!cleaned) return;
+      setCategories((prev) =>
+        prev.map((cat) => {
+          if (cat.slug !== categorySlug) return cat;
+          if (cat.subcategories.some((s) => s.toLowerCase() === cleaned.toLowerCase())) {
+            return cat;
+          }
+          return { ...cat, subcategories: [...cat.subcategories, cleaned] };
+        })
+      );
+      showToast(`Subcategory "${cleaned}" added!`);
+    },
+    [showToast]
+  );
+
+  const removeSubcategory = useCallback(
+    (categorySlug: string, name: string) => {
+      setCategories((prev) =>
+        prev.map((cat) => {
+          if (cat.slug !== categorySlug) return cat;
+          return {
+            ...cat,
+            subcategories: cat.subcategories.filter((s) => s !== name),
+          };
+        })
+      );
+      showToast(`Subcategory "${name}" removed.`);
+    },
+    [showToast]
+  );
 
   const toggleWishlist = useCallback(
     (productId: string) => {
@@ -466,6 +582,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         id: `gm-custom-${Date.now()}`,
       };
       setProducts((prev) => [newProduct, ...prev]);
+      // Ensure new custom subcategory is registered inside its parent category
+      if (newProduct.subcategory) {
+        setCategories((prev) =>
+          prev.map((cat) => {
+            if (cat.slug !== newProduct.categorySlug) return cat;
+            if (cat.subcategories.some((s) => s.toLowerCase() === newProduct.subcategory.toLowerCase())) {
+              return cat;
+            }
+            return { ...cat, subcategories: [...cat.subcategories, newProduct.subcategory] };
+          })
+        );
+      }
       showToast(`নতুন পণ্য "${newProduct.title}" যোগ করা হয়েছে!`);
     },
     [showToast]
@@ -487,6 +615,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           return { ...p, ...patch, discountPercent: nextDiscount };
         })
       );
+      if (patch.subcategory && patch.categorySlug) {
+        const sub = patch.subcategory;
+        const catSlug = patch.categorySlug;
+        setCategories((prev) =>
+          prev.map((cat) => {
+            if (cat.slug !== catSlug) return cat;
+            if (cat.subcategories.some((s) => s.toLowerCase() === sub.toLowerCase())) {
+              return cat;
+            }
+            return { ...cat, subcategories: [...cat.subcategories, sub] };
+          })
+        );
+      }
       showToast("পণ্যের তথ্য আপডেট হয়েছে!");
     },
     [showToast]
@@ -521,7 +662,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const resetDefaultProducts = useCallback(() => {
     setProducts(INITIAL_PRODUCTS);
-    showToast("Default 50-product catalog restored!");
+    setCategories(CATEGORIES);
+    showToast("Default 50-product catalog & subcategories restored!");
   }, [showToast]);
 
   const deleteOrder = useCallback(
@@ -644,13 +786,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
       setUser(hydratedProfile);
       setAuthModalMode(null);
+      setAuthPromptMessage(null);
+      flushPendingCartOnAuth();
       showToast(`স্বাগতম, ${hydratedProfile.name}!`);
     },
-    [showToast]
+    [flushPendingCartOnAuth, showToast]
   );
 
   const logoutUser = useCallback(() => {
     setUser(null);
+    pendingCartRef.current = null;
+    pendingCheckoutRedirectRef.current = false;
     showToast("লগআউট সম্পন্ন হয়েছে।");
   }, [showToast]);
 
@@ -719,10 +865,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void _unusedPassword;
       setUser(publicProfile);
       setAuthModalMode(null);
+      setAuthPromptMessage(null);
+      flushPendingCartOnAuth();
       showToast(`অ্যাকাউন্ট তৈরি সফল! স্বাগতম ${publicProfile.name} (+200 Welcome Points)`);
       return { ok: true };
     },
-    [accounts, showToast]
+    [accounts, flushPendingCartOnAuth, showToast]
   );
 
   const authenticateWithPassword = useCallback(
@@ -740,7 +888,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!found) {
         return {
           ok: false,
-          error: "No account found with that mobile number or email. Try Sign Up or Phone OTP.",
+          error: "No account found with that mobile number or email. Try Sign Up or OTP.",
         };
       }
 
@@ -755,10 +903,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void _unusedPassword;
       setUser(publicProfile);
       setAuthModalMode(null);
+      setAuthPromptMessage(null);
+      flushPendingCartOnAuth();
       showToast(`স্বাগতম ফিরে আসার জন্য, ${publicProfile.name}!`);
       return { ok: true };
     },
-    [accounts, showToast]
+    [accounts, flushPendingCartOnAuth, showToast]
   );
 
   const authenticateWithOtp = useCallback(
@@ -777,6 +927,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         void _unusedPassword;
         setUser(publicProfile);
         setAuthModalMode(null);
+        setAuthPromptMessage(null);
+        flushPendingCartOnAuth();
         showToast(`OTP ভেরিফাইড! স্বাগতম, ${publicProfile.name}`);
         return publicProfile;
       }
@@ -801,10 +953,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void _unusedPassword;
       setUser(publicProfile);
       setAuthModalMode(null);
+      setAuthPromptMessage(null);
+      flushPendingCartOnAuth();
       showToast(`OTP লগইন সফল! +200 Welcome Points যোগ হয়েছে`);
       return publicProfile;
     },
-    [accounts, showToast]
+    [accounts, flushPendingCartOnAuth, showToast]
   );
 
   const resetAccountPassword = useCallback(
@@ -851,6 +1005,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   return (
     <StoreContext.Provider
       value={{
+        categories,
+        addSubcategory,
+        removeSubcategory,
         products,
         addProduct,
         updateProduct,
@@ -894,6 +1051,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         authenticateWithOtp,
         resetAccountPassword,
         authModalMode,
+        authPromptMessage,
+        consumePendingCheckoutRedirect,
         openAuthModal,
         closeAuthModal,
         toastMessage,

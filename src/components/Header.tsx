@@ -17,12 +17,13 @@ import {
   LogOut,
   ChevronDown,
 } from "lucide-react";
-import { CATEGORIES, formatBDT } from "@/data/catalog";
+import { formatBDT } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
 
 export default function Header() {
   const router = useRouter();
   const {
+    categories,
     products,
     cart,
     cartCount,
@@ -455,7 +456,7 @@ export default function Header() {
               </button>
             </div>
             <div className="mobile-drawer-body">
-              {CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <Link
                   key={cat.slug}
                   href={`/category/${cat.slug}`}

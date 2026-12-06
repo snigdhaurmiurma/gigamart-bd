@@ -21,9 +21,10 @@ import {
   ChevronDown,
   ChevronUp,
   Palette,
+  Layers,
+  X,
 } from "lucide-react";
 import {
-  CATEGORIES,
   COUPONS,
   OrderStatus,
   Product,
@@ -48,6 +49,9 @@ function AdminDashboardInner({
   integrations: IntegrationStatus | null;
 }) {
   const {
+    categories,
+    addSubcategory,
+    removeSubcategory,
     products,
     orders,
     contactMessages,
@@ -63,8 +67,9 @@ function AdminDashboardInner({
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<
-    "products" | "orders" | "messages" | "settings"
+    "products" | "subcategories" | "orders" | "messages" | "settings"
   >("products");
+  const [newSubcatBySlug, setNewSubcatBySlug] = useState<Record<string, string>>({});
 
   // Product Manager Filters & Modal State
   const [prodSearch, setProdSearch] = useState("");
@@ -143,7 +148,7 @@ function AdminDashboardInner({
             GigaMart BD — Private Admin Control Center
           </h1>
           <p style={{ margin: "2px 0 0", color: "#64748b", fontSize: "13px" }}>
-            Add products manually, edit photos/descriptions/colors/discounts, manage orders &amp; customer inquiries in real time.
+            Add products manually, manage subcategories &amp; brands (including No Brand), edit photos/colors/discounts, and track orders live.
           </p>
         </div>
 
@@ -196,6 +201,13 @@ function AdminDashboardInner({
           onClick={() => setActiveTab("products")}
         >
           <Package size={15} /> Products ({products.length})
+        </button>
+        <button
+          type="button"
+          className={activeTab === "subcategories" ? "btn-primary" : "btn-outline"}
+          onClick={() => setActiveTab("subcategories")}
+        >
+          <Layers size={15} /> Subcategories ({categories.reduce((s, c) => s + c.subcategories.length, 0)})
         </button>
         <button
           type="button"
@@ -266,7 +278,7 @@ function AdminDashboardInner({
                 aria-label="Filter by category"
               >
                 <option value="all">All Categories</option>
-                {CATEGORIES.map((c) => (
+                {categories.map((c) => (
                   <option key={c.slug} value={c.slug}>
                     {c.name}
                   </option>
@@ -288,7 +300,7 @@ function AdminDashboardInner({
               <thead>
                 <tr>
                   <th>Product &amp; Variants</th>
-                  <th>Category / Brand</th>
+                  <th>Category / Subcategory / Brand</th>
                   <th>Price &amp; Discount</th>
                   <th>Quick Stock</th>
                   <th>Hot Deal</th>
@@ -345,9 +357,18 @@ function AdminDashboardInner({
                       </div>
                     </td>
                     <td>
-                      <div style={{ fontWeight: 600, fontSize: "12.5px" }}>{prod.brand}</div>
-                      <div style={{ fontSize: "11px", color: "#6b7280" }}>
-                        {CATEGORIES.find((c) => c.slug === prod.categorySlug)?.name || prod.categorySlug}
+                      <div style={{ fontWeight: 600, fontSize: "12.5px" }}>
+                        {prod.brand === "No Brand" ? (
+                          <span style={{ color: "#64748b", fontStyle: "italic" }}>No Brand</span>
+                        ) : (
+                          prod.brand
+                        )}
+                      </div>
+                      <div style={{ fontSize: "11px", color: "#334155" }}>
+                        {categories.find((c) => c.slug === prod.categorySlug)?.name || prod.categorySlug}
+                      </div>
+                      <div style={{ fontSize: "10.5px", color: "#0e7a40", fontWeight: 600 }}>
+                        ↳ {prod.subcategory}
                       </div>
                     </td>
                     <td>
@@ -474,6 +495,86 @@ function AdminDashboardInner({
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB: SUBCATEGORIES MANAGER ==================== */}
+      {activeTab === "subcategories" && (
+        <div className="panel-card">
+          <div style={{ marginBottom: "14px" }}>
+            <h2 style={{ margin: "0 0 4px" }}>
+              Categories &amp; Subcategories Manager ({categories.length} Categories)
+            </h2>
+            <p style={{ margin: 0, fontSize: "12.5px", color: "#64748b" }}>
+              Add or remove subcategories for any existing category. Changes sync immediately to the Homepage sidebar menu, Category filter bar, and Product Editor.
+            </p>
+          </div>
+
+          <div className="admin-subcat-grid">
+            {categories.map((cat) => {
+              const catProdCount = products.filter((p) => p.categorySlug === cat.slug).length;
+              const inputVal = newSubcatBySlug[cat.slug] || "";
+              return (
+                <div key={cat.slug} className="admin-subcat-card">
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: "14px", color: "#0f172a" }}>
+                        {cat.name}
+                      </div>
+                      <div className="bn" style={{ fontSize: "11.5px", color: "#64748b" }}>
+                        {cat.bnName}
+                      </div>
+                    </div>
+                    <span className="status-pill status-Confirmed">
+                      {catProdCount} products
+                    </span>
+                  </div>
+
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                    {cat.subcategories.map((sub) => (
+                      <span key={sub} className="admin-tag-chip">
+                        {sub}
+                        <button
+                          type="button"
+                          onClick={() => removeSubcategory(cat.slug, sub)}
+                          aria-label={`Remove ${sub} from ${cat.name}`}
+                          title="Remove subcategory"
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!inputVal.trim()) return;
+                      addSubcategory(cat.slug, inputVal);
+                      setNewSubcatBySlug((prev) => ({ ...prev, [cat.slug]: "" }));
+                    }}
+                    style={{ display: "flex", gap: "6px", marginTop: "auto" }}
+                  >
+                    <input
+                      type="text"
+                      className="input-field"
+                      placeholder={`Add subcategory to ${cat.name}...`}
+                      value={inputVal}
+                      onChange={(e) =>
+                        setNewSubcatBySlug((prev) => ({
+                          ...prev,
+                          [cat.slug]: e.target.value,
+                        }))
+                      }
+                    />
+                    <button type="submit" className="btn-green" style={{ padding: "0 12px", whiteSpace: "nowrap" }}>
+                      <Plus size={14} /> Add
+                    </button>
+                  </form>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

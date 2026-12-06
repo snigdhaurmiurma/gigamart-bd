@@ -52,21 +52,32 @@ export default function AdminAuthGate({ children }: AdminAuthGateProps) {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/admin/auth/session")
-      .then((r) => r.json())
-      .then((data) => {
-        if (!active) return;
-        setIntegrations(data.integrations || null);
-        if (data.authenticated && data.admin) {
-          setAdmin(data.admin);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setChecking(false);
-      });
+    const verifySession = () => {
+      fetch("/api/admin/auth/session", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((data) => {
+          if (!active) return;
+          setIntegrations(data.integrations || null);
+          if (data.authenticated && data.admin) {
+            setAdmin(data.admin);
+          } else {
+            setAdmin(null);
+          }
+        })
+        .catch(() => {
+          if (active) setAdmin(null);
+        })
+        .finally(() => {
+          if (active) setChecking(false);
+        });
+    };
+
+    verifySession();
+    const onFocus = () => verifySession();
+    window.addEventListener("focus", onFocus);
     return () => {
       active = false;
+      window.removeEventListener("focus", onFocus);
     };
   }, []);
 

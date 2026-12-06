@@ -15,7 +15,7 @@ import {
   Gift,
   Copy,
 } from "lucide-react";
-import { CATEGORIES, HERO_SLIDES } from "@/data/catalog";
+import { HERO_SLIDES } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
 
 const DARAZ_CHANNELS = [
@@ -29,7 +29,7 @@ const DARAZ_CHANNELS = [
 
 export default function HeroSection() {
   const [activeSlide, setActiveSlide] = useState(0);
-  const { showToast } = useStore();
+  const { categories, showToast } = useStore();
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -54,7 +54,7 @@ export default function HeroSection() {
         <div className="daraz-hero-grid">
           {/* Left: White Categories Menu with Hover Subcategory Flyouts */}
           <aside className="category-sidebar" aria-label="Product categories">
-            {CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <div key={cat.slug} className="cat-sidebar-item">
                 <Link href={`/category/${cat.slug}`} className="cat-sidebar-link">
                   <span className="cat-sidebar-left">

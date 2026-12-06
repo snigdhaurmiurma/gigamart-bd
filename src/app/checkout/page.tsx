@@ -13,10 +13,12 @@ import {
   Printer,
   ShieldCheck,
   Loader2,
+  Lock,
 } from "lucide-react";
 import { COUPONS, Order, PaymentMethod, formatBDT } from "@/data/catalog";
-import { useStore } from "@/context/StoreContext";
+import { useStore, UserProfile } from "@/context/StoreContext";
 import PaymentGatewayModal from "@/components/PaymentGatewayModal";
+import AuthExperience from "@/components/AuthExperience";
 
 const DELIVERY_ZONES = [
   { id: "inside-dhaka" as const, label: "Inside Dhaka (ঢাকার ভেতরে)", fee: 70, eta: "24 Hours" },
@@ -39,6 +41,42 @@ const PAYMENT_OPTIONS: {
 ];
 
 export default function CheckoutPage() {
+  const { user } = useStore();
+
+  if (!user) {
+    return (
+      <div className="container" style={{ padding: "28px 14px 60px", maxWidth: "490px" }}>
+        <div
+          style={{
+            background: "linear-gradient(135deg, #fff5ef 0%, #effaf3 100%)",
+            border: "1px solid #fed7aa",
+            borderRadius: "10px",
+            padding: "14px 16px",
+            marginBottom: "16px",
+            display: "flex",
+            alignItems: "flex-start",
+            gap: "10px",
+          }}
+        >
+          <Lock size={19} color="#f85606" style={{ flexShrink: 0, marginTop: "2px" }} />
+          <div>
+            <div className="bn" style={{ fontWeight: 800, fontSize: "14.5px", color: "#111827" }}>
+              অর্ডার সম্পন্ন করতে লগইন অথবা অ্যাকাউন্ট তৈরি করুন
+            </div>
+            <div style={{ fontSize: "12.5px", color: "#4b5563", marginTop: "2px" }}>
+              Please sign in or create your free GigaMart BD account to confirm shipping &amp; payment.
+            </div>
+          </div>
+        </div>
+        <AuthExperience initialMode="login" />
+      </div>
+    );
+  }
+
+  return <CheckoutAuthenticatedInner key={user.phone || user.email} user={user} />;
+}
+
+function CheckoutAuthenticatedInner({ user }: { user: UserProfile }) {
   const {
     cart,
     cartTotal,
@@ -46,17 +84,16 @@ export default function CheckoutPage() {
     removeFromCart,
     placeOrder,
     addresses,
-    user,
     showToast,
   } = useStore();
 
-  const [customerName, setCustomerName] = useState(user?.name || "");
-  const [phone, setPhone] = useState(user?.phone || "");
-  const [email, setEmail] = useState(user?.email || "");
-  const [address, setAddress] = useState("");
+  const [customerName, setCustomerName] = useState(user.name || "");
+  const [phone, setPhone] = useState(user.phone || "");
+  const [email, setEmail] = useState(user.email || "");
+  const [address, setAddress] = useState(addresses[0]?.address || "");
   const [deliveryZone, setDeliveryZone] = useState<
     "inside-dhaka" | "sub-dhaka" | "outside-dhaka"
-  >("inside-dhaka");
+  >(addresses[0]?.zone || "inside-dhaka");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("bkash");
 
   const [couponInput, setCouponInput] = useState("");

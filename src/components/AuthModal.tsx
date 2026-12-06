@@ -1,12 +1,19 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { X, ShoppingBag } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import AuthExperience from "./AuthExperience";
 
 export default function AuthModal() {
-  const { authModalMode, closeAuthModal } = useStore();
+  const router = useRouter();
+  const {
+    authModalMode,
+    authPromptMessage,
+    closeAuthModal,
+    consumePendingCheckoutRedirect,
+  } = useStore();
 
   useEffect(() => {
     if (!authModalMode) return;
@@ -18,6 +25,13 @@ export default function AuthModal() {
   }, [authModalMode, closeAuthModal]);
 
   if (!authModalMode) return null;
+
+  const handleSuccess = () => {
+    closeAuthModal();
+    if (consumePendingCheckoutRedirect()) {
+      router.push("/checkout");
+    }
+  };
 
   return (
     <div
@@ -45,11 +59,18 @@ export default function AuthModal() {
           />
         </div>
 
+        {authPromptMessage && (
+          <div className="auth-modal-prompt-bar">
+            <ShoppingBag size={15} style={{ flexShrink: 0 }} />
+            <span>{authPromptMessage}</span>
+          </div>
+        )}
+
         <AuthExperience
           key={authModalMode}
           initialMode={authModalMode}
           compact
-          onSuccess={closeAuthModal}
+          onSuccess={handleSuccess}
         />
       </div>
     </div>

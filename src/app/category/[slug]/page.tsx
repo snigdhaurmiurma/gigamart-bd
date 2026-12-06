@@ -4,7 +4,7 @@ import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { SlidersHorizontal, RotateCcw } from "lucide-react";
-import { BRANDS, CATEGORIES } from "@/data/catalog";
+import { BRANDS } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
 import ProductCard from "@/components/ProductCard";
 
@@ -43,8 +43,8 @@ function CategoryCatalogInner({
   subParam: string;
   dealsOnly: boolean;
 }) {
-  const { products } = useStore();
-  const activeCategory = CATEGORIES.find((c) => c.slug === slug);
+  const { categories, products } = useStore();
+  const activeCategory = categories.find((c) => c.slug === slug);
 
   const [selectedBrands, setSelectedBrands] = useState<string[]>(
     brandParam ? [brandParam] : []
@@ -73,20 +73,44 @@ function CategoryCatalogInner({
   };
 
   const subcategoriesForView = useMemo(() => {
-    if (activeCategory) return activeCategory.subcategories;
+    if (activeCategory) {
+      const merged = new Set<string>(activeCategory.subcategories);
+      products
+        .filter((p) => p.categorySlug === activeCategory.slug)
+        .forEach((p) => merged.add(p.subcategory));
+      return Array.from(merged);
+    }
     const allSubs = new Set<string>();
     products.forEach((p) => allSubs.add(p.subcategory));
     return Array.from(allSubs);
   }, [activeCategory, products]);
+
+  // Include official brands + "No Brand" + any custom brands added via Admin
+  const availableBrands = useMemo(() => {
+    const names = new Set<string>(BRANDS.map((b) => b.name));
+    names.add("No Brand");
+    products.forEach((p) => {
+      if (p.brand) names.add(p.brand);
+    });
+    return Array.from(names);
+  }, [products]);
+
+  const categoryBaseProducts = useMemo(
+    () =>
+      products.filter((p) => {
+        if (slug !== "all" && p.categorySlug !== slug) return false;
+        if (dealsOnly && !p.isHotDeal) return false;
+        return true;
+      }),
+    [products, slug, dealsOnly]
+  );
 
   const filteredProducts = useMemo(() => {
     const min = minPrice ? Number(minPrice) : 0;
     const max = maxPrice ? Number(maxPrice) : Number.POSITIVE_INFINITY;
     const q = searchFilter.trim().toLowerCase();
 
-    const list = products.filter((p) => {
-      if (slug !== "all" && p.categorySlug !== slug) return false;
-      if (dealsOnly && !p.isHotDeal) return false;
+    const list = categoryBaseProducts.filter((p) => {
       if (selectedBrands.length > 0 && !selectedBrands.includes(p.brand)) return false;
       if (selectedSub && p.subcategory !== selectedSub) return false;
       if (p.price < min || p.price > max) return false;
@@ -110,14 +134,14 @@ function CategoryCatalogInner({
     else if (sortBy === "discount") sorted.sort((a, b) => b.discountPercent - a.discountPercent);
     else if (sortBy === "rating") sorted.sort((a, b) => b.rating - a.rating);
     return sorted;
-  }, [products, slug, dealsOnly, selectedBrands, selectedSub, minPrice, maxPrice, searchFilter, sortBy]);
+  }, [categoryBaseProducts, selectedBrands, selectedSub, minPrice, maxPrice, searchFilter, sortBy]);
 
   const pageHeading = activeCategory
     ? activeCategory.name
     : dealsOnly
     ? "Hot Deals & Flash Offers"
     : brandParam
-    ? `${brandParam} Official Store`
+    ? `${brandParam} Store`
     : searchFilter
     ? `Search: "${searchFilter}"`
     : "All Products Catalog";
@@ -133,6 +157,12 @@ function CategoryCatalogInner({
           <>
             <span>/</span>
             <span style={{ color: "#111827", fontWeight: 600 }}>{activeCategory.name}</span>
+          </>
+        )}
+        {selectedSub && (
+          <>
+            <span>/</span>
+            <span style={{ color: "#f85606", fontWeight: 600 }}>{selectedSub}</span>
           </>
         )}
       </nav>
@@ -191,7 +221,7 @@ function CategoryCatalogInner({
               >
                 All Categories ({products.length})
               </Link>
-              {CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <Link
                   key={cat.slug}
                   href={`/category/${cat.slug}`}
@@ -233,18 +263,18 @@ function CategoryCatalogInner({
             </div>
           </div>
 
-          {/* Brand Checkboxes */}
+          {/* Brand Checkboxes (Includes Official Brands + No Brand + Custom Brands) */}
           <div className="filter-group">
             <h3>Brand</h3>
             <div className="filter-check-list">
-              {BRANDS.map((brand) => (
-                <label key={brand.slug} className="filter-check-label">
+              {availableBrands.map((brandName) => (
+                <label key={brandName} className="filter-check-label">
                   <input
                     type="checkbox"
-                    checked={selectedBrands.includes(brand.name)}
-                    onChange={() => toggleBrand(brand.name)}
+                    checked={selectedBrands.includes(brandName)}
+                    onChange={() => toggleBrand(brandName)}
                   />
-                  <span>{brand.name}</span>
+                  <span>{brandName === "No Brand" ? "No Brand (Generic)" : brandName}</span>
                 </label>
               ))}
             </div>
@@ -301,6 +331,32 @@ function CategoryCatalogInner({
               </select>
             </div>
           </div>
+
+          {/* Daraz-Style Top Subcategory Quick Filter Strip */}
+          {subcategoriesForView.length > 0 && (
+            <div className="daraz-jfy-tabs" style={{ marginBottom: "14px" }}>
+              <button
+                type="button"
+                className={`daraz-jfy-tab ${selectedSub === "" ? "active" : ""}`}
+                onClick={() => setSelectedSub("")}
+              >
+                All Subcategories ({categoryBaseProducts.length})
+              </button>
+              {subcategoriesForView.map((sub) => {
+                const cnt = categoryBaseProducts.filter((p) => p.subcategory === sub).length;
+                return (
+                  <button
+                    key={sub}
+                    type="button"
+                    className={`daraz-jfy-tab ${selectedSub === sub ? "active" : ""}`}
+                    onClick={() => setSelectedSub(selectedSub === sub ? "" : sub)}
+                  >
+                    {sub} {cnt > 0 ? `(${cnt})` : ""}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {filteredProducts.length === 0 ? (
             <div className="panel-card" style={{ textAlign: "center", padding: "48px 20px" }}>

@@ -15,8 +15,10 @@ export default function ProductCard({ product }: { product: Product }) {
 
   const handleOrderNow = () => {
     if (outOfStock) return;
-    addToCart(product, product.variants[0], 1);
-    router.push("/checkout");
+    const added = addToCart(product, product.variants[0], 1, { goToCheckout: true });
+    if (added) {
+      router.push("/checkout");
+    }
   };
 
   return (

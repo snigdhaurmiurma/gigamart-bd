@@ -16,6 +16,8 @@ export default function CartPage() {
     clearCart,
     toggleWishlist,
     isWishlisted,
+    user,
+    openAuthModal,
   } = useStore();
 
   const totalMrp = cart.reduce((s, item) => s + item.oldPrice * item.quantity, 0);
@@ -209,9 +211,25 @@ export default function CartPage() {
               ))}
             </div>
 
-            <Link href="/checkout" className="btn-primary bn" style={{ width: "100%", padding: "11px" }}>
-              চেকআউট ও পেমেন্ট করুন <ArrowRight size={16} />
-            </Link>
+            {user ? (
+              <Link href="/checkout" className="btn-primary bn" style={{ width: "100%", padding: "11px" }}>
+                চেকআউট ও পেমেন্ট করুন <ArrowRight size={16} />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="btn-primary bn"
+                style={{ width: "100%", padding: "11px" }}
+                onClick={() =>
+                  openAuthModal(
+                    "login",
+                    "Please Login or Create an Account to complete your order."
+                  )
+                }
+              >
+                লগইন করে চেকআউট করুন <ArrowRight size={16} />
+              </button>
+            )}
 
             <div style={{ marginTop: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "11.5px", color: "#6b7280" }}>
               <ShieldCheck size={14} color="#0e7a40" />

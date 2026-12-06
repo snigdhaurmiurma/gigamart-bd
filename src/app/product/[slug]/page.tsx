@@ -86,8 +86,10 @@ export default function ProductDetailPage() {
 
   const handleOrderNow = () => {
     if (outOfStock) return;
-    addToCart(product, finalCartVariant, quantity);
-    router.push("/checkout");
+    const added = addToCart(product, finalCartVariant, quantity, { goToCheckout: true });
+    if (added) {
+      router.push("/checkout");
+    }
   };
 
   const handleSubmitReview = (e: React.FormEvent) => {
@@ -141,7 +143,8 @@ export default function ProductDetailPage() {
 
         <div>
           <span className="pdp-brand">
-            {product.brand} · {product.subcategory}
+            {product.brand === "No Brand" ? "No Brand (Generic)" : product.brand} ·{" "}
+            {product.subcategory}
           </span>
           <h1 className="pdp-title">{product.title}</h1>
           <p className="pdp-bn-title bn">{product.bnTitle}</p>

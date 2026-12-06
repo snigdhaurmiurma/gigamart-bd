@@ -11,23 +11,29 @@ export async function GET(req: NextRequest) {
   const integrations = getIntegrationStatus();
 
   if (!session) {
-    return NextResponse.json({
-      authenticated: false,
-      integrations,
-    });
+    return NextResponse.json(
+      {
+        authenticated: false,
+        integrations,
+      },
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   }
 
   const admin = getAdminCredentials();
-  return NextResponse.json({
-    authenticated: true,
-    admin: {
-      email: session.email,
-      name: session.name,
-      phone: admin.phone,
-      role: session.role,
+  return NextResponse.json(
+    {
+      authenticated: true,
+      admin: {
+        email: session.email,
+        name: session.name,
+        phone: admin.phone,
+        role: session.role,
+      },
+      integrations,
     },
-    integrations,
-  });
+    { headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
 }
 
 export async function DELETE(req: NextRequest) {

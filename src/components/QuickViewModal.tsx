@@ -44,9 +44,11 @@ export default function QuickViewModal() {
   };
 
   const handleBuyNow = () => {
-    addToCart(product, finalVariant, quantity);
+    const added = addToCart(product, finalVariant, quantity, { goToCheckout: true });
     handleClose();
-    router.push("/checkout");
+    if (added) {
+      router.push("/checkout");
+    }
   };
 
   return (

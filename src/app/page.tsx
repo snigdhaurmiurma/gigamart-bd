@@ -3,14 +3,14 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { BRANDS, CATEGORIES } from "@/data/catalog";
+import { BRANDS } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
 import HeroSection from "@/components/HeroSection";
 import HotDealTimer from "@/components/HotDealTimer";
 import ProductCard from "@/components/ProductCard";
 
 export default function HomePage() {
-  const { products } = useStore();
+  const { categories, products } = useStore();
   const [selectedJustForYouCat, setSelectedJustForYouCat] = useState<string>("all");
   const [visibleCount, setVisibleCount] = useState<number>(18);
 
@@ -35,7 +35,7 @@ export default function HomePage() {
         <div className="container">
           <h2 className="daraz-section-heading">Categories</h2>
           <div className="daraz-categories-grid">
-            {CATEGORIES.map((cat) => {
+            {categories.map((cat) => {
               const sample = products.find((p) => p.categorySlug === cat.slug);
               return (
                 <Link
@@ -121,7 +121,7 @@ export default function HomePage() {
             >
               All ({products.length})
             </button>
-            {CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <button
                 key={cat.slug}
                 type="button"
