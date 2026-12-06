@@ -1462,10 +1462,24 @@ img {
 
 .catalog-layout {
   display: grid;
-  grid-template-columns: 230px 1fr;
+  grid-template-columns: 230px minmax(0, 1fr);
   gap: 14px;
   align-items: start;
   margin-bottom: 36px;
+}
+
+.catalog-layout > *,
+.catalog-main-col {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.catalog-product-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
 }
 
 .filter-panel {
@@ -4818,4 +4832,71 @@ button:active:not(:disabled) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ==================== SITE-WIDE GRID CONTAINMENT (PREVENT HORIZONTAL OVERFLOW) ==================== */
+.daraz-hero-grid > *,
+.pdp-card > *,
+.checkout-grid > *,
+.account-shell > *,
+.account-two-col > *,
+.daraz-grid-6 > *,
+.product-grid > *,
+.catalog-product-grid > * {
+  min-width: 0;
+}
+
+.daraz-jfy-tabs {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.daraz-grid-6,
+.product-grid {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.daraz-card {
+  min-width: 0;
+  width: 100%;
+}
+
+@media (min-width: 1081px) {
+  .daraz-hero-grid {
+    grid-template-columns: 200px minmax(0, 1fr) 206px;
+  }
+  .pdp-card {
+    grid-template-columns: 380px minmax(0, 1fr);
+  }
+  .checkout-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr);
+  }
+  .account-shell {
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1080px) {
+  .catalog-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .catalog-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .catalog-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .catalog-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
 

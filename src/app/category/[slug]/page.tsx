@@ -303,7 +303,7 @@ function CategoryCatalogInner({
         </aside>
 
         {/* Main Product Grid */}
-        <div>
+        <div className="catalog-main-col">
           <div className="catalog-toolbar">
             <div>
               <h1>{pageHeading}</h1>
@@ -369,7 +369,7 @@ function CategoryCatalogInner({
               </button>
             </div>
           ) : (
-            <div className="product-grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(195px, 1fr))" }}>
+            <div className="catalog-product-grid">
               {filteredProducts.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
