@@ -159,7 +159,8 @@ function CheckoutAuthenticatedInner({ user }: { user: UserProfile }) {
 
     // Cash on Delivery completes immediately
     if (paymentMethod === "cod") {
-      const order = placeOrder({
+      setInitiatingPay(true);
+      const order = await placeOrder({
         customerName: customerName.trim(),
         phone: phone.trim(),
         email: email.trim() || undefined,
@@ -171,7 +172,8 @@ function CheckoutAuthenticatedInner({ user }: { user: UserProfile }) {
         couponCode: appliedCoupon || undefined,
         discountAmount,
       });
-      setConfirmedOrder(order);
+      setInitiatingPay(false);
+      if (order) setConfirmedOrder(order);
       return;
     }
 
@@ -213,7 +215,7 @@ function CheckoutAuthenticatedInner({ user }: { user: UserProfile }) {
     }
   };
 
-  const handlePaymentSuccess = ({
+  const handlePaymentSuccess = async ({
     transactionId,
     paidAt,
   }: {
@@ -221,7 +223,7 @@ function CheckoutAuthenticatedInner({ user }: { user: UserProfile }) {
     paidAt: string;
   }) => {
     if (!gatewaySession) return;
-    const order = placeOrder({
+    const order = await placeOrder({
       customerName: customerName.trim(),
       phone: phone.trim(),
       email: email.trim() || undefined,
@@ -236,7 +238,7 @@ function CheckoutAuthenticatedInner({ user }: { user: UserProfile }) {
       discountAmount,
     });
     setGatewaySession(null);
-    setConfirmedOrder(order);
+    if (order) setConfirmedOrder(order);
   };
 
   if (confirmedOrder) {

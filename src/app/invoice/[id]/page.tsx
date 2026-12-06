@@ -1,23 +1,53 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Printer, ArrowLeft, CheckCircle2 } from "lucide-react";
-import { formatBDT } from "@/data/catalog";
+import { Order, formatBDT } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
 
 export default function InvoicePage() {
   const params = useParams<{ id: string }>();
+  const orderId = params?.id || "";
   const { findOrderById } = useStore();
-  const order = findOrderById(params?.id || "");
+  const localOrder = findOrderById(orderId);
+  const [remoteOrder, setRemoteOrder] = useState<Order | null>(null);
+  const [loading, setLoading] = useState(!localOrder && Boolean(orderId));
+
+  useEffect(() => {
+    let active = true;
+    if (localOrder || !orderId) return;
+    fetch(`/api/orders?id=${encodeURIComponent(orderId)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active) return;
+        setRemoteOrder(data?.ok && data.order ? data.order : null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [localOrder, orderId]);
+
+  const order = localOrder || remoteOrder;
+
+  if (loading) {
+    return (
+      <div className="container" style={{ padding: "52px 16px", textAlign: "center", color: "#6b7280" }}>
+        Loading invoice {orderId}...
+      </div>
+    );
+  }
 
   if (!order) {
     return (
       <div className="container" style={{ padding: "52px 16px", textAlign: "center" }}>
         <h1>Invoice Not Found</h1>
         <p style={{ color: "#6b7280", marginBottom: "18px" }}>
-          Order ID &ldquo;{params?.id}&rdquo; was not found.
+          Order ID &ldquo;{orderId}&rdquo; was not found.
         </p>
         <Link href="/order-track" className="btn-primary">
           Track an Order

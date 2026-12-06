@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifySignedOtpToken } from "@/lib/otpService";
+import { createVerifiedOtpProof } from "@/lib/customerSession";
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,19 +28,24 @@ export async function POST(req: NextRequest) {
       code,
     });
 
-    if (!verified.ok) {
+    if (!verified.ok || !verified.channel || !verified.destination) {
       return NextResponse.json(
         { ok: false, error: verified.error || "Invalid verification code." },
         { status: 400 }
       );
     }
 
+    const sessionToken = createVerifiedOtpProof({
+      channel: verified.channel,
+      destination: verified.destination,
+    });
+
     return NextResponse.json({
       ok: true,
       verified: true,
       channel: verified.channel,
       destination: verified.destination,
-      sessionToken: `gm_cust_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
+      sessionToken,
     });
   } catch {
     return NextResponse.json(

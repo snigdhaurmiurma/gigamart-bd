@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   TrendingUp,
@@ -32,6 +32,8 @@ import {
   User,
   Users,
   KeyRound,
+  Database,
+  RefreshCw,
 } from "lucide-react";
 import {
   COUPONS,
@@ -68,6 +70,8 @@ function AdminDashboardInner({
   integrations: IntegrationStatus | null;
 }) {
   const {
+    dbHealth,
+    refreshFromServer,
     categories,
     addSubcategory,
     removeSubcategory,
@@ -87,6 +91,28 @@ function AdminDashboardInner({
     adminResetCustomerPassword,
     deleteCustomerAccount,
   } = useStore();
+
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Immediately pull live admin dataset (all orders, customers, messages) from DB after AdminAuthGate passes, and keep synced
+  useEffect(() => {
+    const initial = setTimeout(() => {
+      void refreshFromServer();
+    }, 0);
+    const timer = setInterval(() => {
+      void refreshFromServer();
+    }, 20_000);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
+  }, [refreshFromServer]);
+
+  const handleManualRefresh = async () => {
+    setRefreshing(true);
+    await refreshFromServer();
+    setRefreshing(false);
+  };
 
   const [activeTab, setActiveTab] = useState<
     "orders" | "customers" | "products" | "subcategories" | "messages" | "settings"
@@ -192,23 +218,62 @@ function AdminDashboardInner({
         }}
       >
         <div>
-          <h1 style={{ margin: 0, fontSize: "23px", fontWeight: 800 }}>
-            GigaMart BD — Private Admin Control Center
-          </h1>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <h1 style={{ margin: 0, fontSize: "23px", fontWeight: 800 }}>
+              GigaMart BD — Private Admin Control Center
+            </h1>
+            {dbHealth && (
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                  fontSize: "11.5px",
+                  fontWeight: 700,
+                  padding: "3px 10px",
+                  borderRadius: "999px",
+                  background: dbHealth.engine === "postgresql" ? "#dcfce7" : "#eff6ff",
+                  color: dbHealth.engine === "postgresql" ? "#166534" : "#1d4ed8",
+                  border:
+                    dbHealth.engine === "postgresql"
+                      ? "1px solid #86efac"
+                      : "1px solid #bfdbfe",
+                }}
+              >
+                <Database size={12} />
+                {dbHealth.engine === "postgresql"
+                  ? "PostgreSQL Cloud DB Live"
+                  : "Server DB Active"}
+              </span>
+            )}
+          </div>
           <p style={{ margin: "2px 0 0", color: "#64748b", fontSize: "13px" }}>
-            Manage New, Confirmed, Shipped, Delivered, Cancelled &amp; Returned orders with full customer &amp; product details, plus live catalog management.
+            Manage New, Confirmed, Shipped, Delivered, Cancelled &amp; Returned orders, registered customers, and live catalog — synced directly with your database.
           </p>
         </div>
 
-        <button
-          type="button"
-          id="admin-open-add-modal-btn"
-          className="btn-green"
-          style={{ padding: "10px 18px", fontSize: "13.5px" }}
-          onClick={() => setEditorModal({ mode: "create" })}
-        >
-          <Plus size={16} /> Add New Product
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn-outline"
+            style={{ padding: "9px 13px", fontSize: "13px" }}
+            onClick={handleManualRefresh}
+            disabled={refreshing}
+          >
+            <RefreshCw size={14} className={refreshing ? "spin" : ""} />{" "}
+            {refreshing ? "Syncing..." : "Sync Live DB"}
+          </button>
+
+          <button
+            type="button"
+            id="admin-open-add-modal-btn"
+            className="btn-green"
+            style={{ padding: "10px 18px", fontSize: "13.5px" }}
+            onClick={() => setEditorModal({ mode: "create" })}
+          >
+            <Plus size={16} /> Add New Product
+          </button>
+        </div>
       </div>
 
       {/* Live Revenue, Customers & Inventory KPIs */}
@@ -1586,9 +1651,9 @@ function AdminDashboardInner({
                       {isResetOpen && (
                         <form
                           className="admin-cust-reset-box"
-                          onSubmit={(e) => {
+                          onSubmit={async (e) => {
                             e.preventDefault();
-                            const res = adminResetCustomerPassword(cust.phone, tempPasswordInput);
+                            const res = await adminResetCustomerPassword(cust.phone, tempPasswordInput);
                             if (!res.ok) {
                               setResetPwError(res.error || "Unable to reset password.");
                               return;
@@ -1698,8 +1763,20 @@ function AdminDashboardInner({
       {activeTab === "settings" && (
         <div className="account-two-col">
           <div className="panel-card">
-            <h2>Live Gateways &amp; Security Status</h2>
+            <h2>Live Database, Gateways &amp; Security Status</h2>
             <div className="account-profile-details">
+              <div>
+                <span>Database Engine</span>
+                <strong
+                  style={{
+                    color: dbHealth?.engine === "postgresql" ? "#0e7a40" : "#1d4ed8",
+                  }}
+                >
+                  {dbHealth?.engine === "postgresql"
+                    ? "PostgreSQL Cloud Database (Live)"
+                    : "Server File DB (Add DATABASE_URL for Cloud PostgreSQL)"}
+                </strong>
+              </div>
               <div>
                 <span>Email OTP Gateway</span>
                 <strong style={{ color: integrations?.emailLive ? "#0e7a40" : "#d97706" }}>
@@ -1723,6 +1800,29 @@ function AdminDashboardInner({
                 <strong>{COUPONS.map((c) => c.code).join(", ")}</strong>
               </div>
             </div>
+
+            {dbHealth?.engine !== "postgresql" && (
+              <div
+                style={{
+                  marginTop: "14px",
+                  padding: "12px 14px",
+                  borderRadius: "8px",
+                  background: "#f0f9ff",
+                  border: "1px solid #bae6fd",
+                  fontSize: "12.5px",
+                  color: "#0c4a6e",
+                  lineHeight: 1.55,
+                }}
+              >
+                <strong>Enable Permanent Cloud PostgreSQL on Vercel (30 Seconds):</strong>
+                <br />
+                1. Open your project in <strong>Vercel Dashboard → Storage → Create Database</strong>.
+                <br />
+                2. Pick <strong>Neon (Postgres)</strong> or <strong>Supabase</strong> (Free Tier) and click <strong>Connect to Project</strong>.
+                <br />
+                3. Click <strong>Redeploy</strong> — GigaMart BD automatically creates all 7 PostgreSQL tables and seeds your 50 products with zero manual SQL!
+              </div>
+            )}
           </div>
 
           <div className="panel-card">

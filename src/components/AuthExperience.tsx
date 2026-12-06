@@ -161,6 +161,8 @@ export default function AuthExperience({
   const [showConfirmNewPw, setShowConfirmNewPw] = useState(false);
   const [autoLoginAfterReset, setAutoLoginAfterReset] = useState(true);
 
+  const [verifiedSessionToken, setVerifiedSessionToken] = useState("");
+
   useEffect(() => {
     if (otpCountdown <= 0) return;
     const t = setInterval(() => {
@@ -174,6 +176,7 @@ export default function AuthExperience({
     setOtpSent(false);
     setOtpCode("");
     setOtpToken("");
+    setVerifiedSessionToken("");
     setDemoOtp(null);
     setOtpCountdown(0);
     setDestVerified(false);
@@ -219,17 +222,21 @@ export default function AuthExperience({
       );
       return;
     }
-    // For Forgot Password, verify that an account actually exists before sending an OTP
-    if (mode === "forgot" && !checkAccountExists(otpChannel, currentOtpDestination)) {
-      setError(
-        otpChannel === "email"
-          ? "No GigaMart BD account found with this email address. Check your spelling or create a new account."
-          : "No GigaMart BD account found with this mobile number. Check your number or create a new account."
-      );
-      return;
-    }
     setBusy(true);
     try {
+      // For Forgot Password, verify in database that an account exists before sending OTP
+      if (mode === "forgot") {
+        const exists = await checkAccountExists(otpChannel, currentOtpDestination);
+        if (!exists) {
+          setError(
+            otpChannel === "email"
+              ? "No GigaMart BD account found with this email address. Check your spelling or create a new account."
+              : "No GigaMart BD account found with this mobile number. Check your number or create a new account."
+          );
+          return;
+        }
+      }
+
       const res = await fetch("/api/auth/send-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -259,7 +266,7 @@ export default function AuthExperience({
     }
   };
 
-  const handleVerifyOtp = async (): Promise<boolean> => {
+  const handleVerifyOtp = async (): Promise<string | null> => {
     setError(null);
     setBusy(true);
     try {
@@ -272,15 +279,16 @@ export default function AuthExperience({
         }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) {
+      if (!res.ok || !data.ok || !data.sessionToken) {
         setError(data.error || "Invalid verification code.");
-        return false;
+        return null;
       }
       setDestVerified(true);
-      return true;
+      setVerifiedSessionToken(data.sessionToken);
+      return String(data.sessionToken);
     } catch {
       setError("Unable to verify OTP. Please try again.");
-      return false;
+      return null;
     } finally {
       setBusy(false);
     }
@@ -294,8 +302,7 @@ export default function AuthExperience({
       return;
     }
     setBusy(true);
-    await new Promise((r) => setTimeout(r, 300));
-    const result = authenticateWithPassword(identifier, loginPassword);
+    const result = await authenticateWithPassword(identifier, loginPassword);
     setBusy(false);
     if (!result.ok) {
       setError(result.error || "Sign in failed.");
@@ -310,9 +317,15 @@ export default function AuthExperience({
       await handleSendOtp();
       return;
     }
-    const ok = await handleVerifyOtp();
-    if (!ok) return;
-    authenticateWithOtp(otpChannel, currentOtpDestination);
+    const proofToken = await handleVerifyOtp();
+    if (!proofToken) return;
+    setBusy(true);
+    const result = await authenticateWithOtp(proofToken);
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error || "OTP login failed.");
+      return;
+    }
     onSuccess?.();
   };
 
@@ -334,12 +347,11 @@ export default function AuthExperience({
       return;
     }
     if (!destVerified) {
-      const ok = await handleVerifyOtp();
-      if (!ok) return;
+      const proofToken = await handleVerifyOtp();
+      if (!proofToken) return;
     }
     setBusy(true);
-    await new Promise((r) => setTimeout(r, 320));
-    const result = registerAccount({
+    const result = await registerAccount({
       name: signupName,
       phone: otpPhone || "01700000000",
       email: otpEmail,
@@ -373,9 +385,11 @@ export default function AuthExperience({
       setError("Passwords do not match. Please re-enter the same new password.");
       return;
     }
-    const res = resetAccountPassword(currentOtpDestination, newPassword, {
+    setBusy(true);
+    const res = await resetAccountPassword(verifiedSessionToken, newPassword, {
       autoLogin: autoLoginAfterReset,
     });
+    setBusy(false);
     if (!res.ok) {
       setError(res.error || "Unable to reset password.");
       return;
@@ -396,8 +410,7 @@ export default function AuthExperience({
   const handleSocialLogin = async (provider: "google" | "facebook") => {
     setError(null);
     setSocialBusy(provider);
-    await new Promise((r) => setTimeout(r, 480));
-    loginUser({
+    await loginUser({
       name: provider === "google" ? "Snigdha Rahman" : "Arif Hasan",
       phone: "01715-889900",
       email: provider === "google" ? "snigdha.bd@gmail.com" : "arif.hasan@facebook.com",

@@ -1,10 +1,10 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Search, Truck, Package, CheckCircle2, Clock, XCircle, Printer } from "lucide-react";
-import { OrderStatus, formatBDT } from "@/data/catalog";
+import { Order, OrderStatus, formatBDT } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
 
 const STEPS: OrderStatus[] = [
@@ -17,7 +17,7 @@ const STEPS: OrderStatus[] = [
 
 function OrderTrackContent() {
   const searchParams = useSearchParams();
-  const initialId = searchParams.get("id") || "GM-2026-1001";
+  const initialId = searchParams.get("id") || "";
 
   return <OrderTrackInner key={initialId} initialId={initialId} />;
 }
@@ -26,12 +26,36 @@ function OrderTrackInner({ initialId }: { initialId: string }) {
   const { findOrderById, orders, cancelOrder } = useStore();
   const [queryId, setQueryId] = useState(initialId);
   const [submittedId, setSubmittedId] = useState(initialId);
+  const [remoteOrder, setRemoteOrder] = useState<Order | null>(null);
 
-  const trackedOrder = findOrderById(submittedId) || null;
+  const localOrder = submittedId ? findOrderById(submittedId) || null : null;
+
+  useEffect(() => {
+    let active = true;
+    const trimmed = submittedId.trim();
+    if (!trimmed || localOrder) {
+      return;
+    }
+    fetch(`/api/orders?id=${encodeURIComponent(trimmed)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active) return;
+        setRemoteOrder(data?.ok && data.order ? data.order : null);
+      })
+      .catch(() => {
+        if (active) setRemoteOrder(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [submittedId, localOrder]);
+
+  const trackedOrder = localOrder || (remoteOrder && remoteOrder.id.toUpperCase() === submittedId.trim().toUpperCase() ? remoteOrder : null);
   const searched = submittedId.trim().length > 0;
 
   const handleTrack = (e: React.FormEvent) => {
     e.preventDefault();
+    setRemoteOrder(null);
     setSubmittedId(queryId.trim());
   };
 
