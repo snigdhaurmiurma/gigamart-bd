@@ -17,13 +17,16 @@ import {
   ListChecks,
 } from "lucide-react";
 import { BRANDS, Product, ProductColor } from "@/data/catalog";
-import { useStore } from "@/context/StoreContext";
+import { ProductMutationResult, useStore } from "@/context/StoreContext";
 
 interface AdminProductModalProps {
   mode: "create" | "edit";
   initialProduct?: Product | null;
   onClose: () => void;
-  onSave: (data: Omit<Product, "id">, existingId?: string) => void;
+  onSave: (
+    data: Omit<Product, "id">,
+    existingId?: string
+  ) => Promise<ProductMutationResult>;
 }
 
 const PRESET_COLORS: ProductColor[] = [
@@ -147,6 +150,7 @@ export default function AdminProductModal({
   );
 
   const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const activeCategoryObj =
     categories.find((c) => c.slug === categorySlug) || categories[0];
@@ -255,7 +259,7 @@ export default function AdminProductModal({
     setSpecs((prev) => prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row)));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -330,7 +334,13 @@ export default function AdminProductModal({
             ],
     };
 
-    onSave(payload, initialProduct?.id);
+    setSaving(true);
+    const result = await onSave(payload, initialProduct?.id);
+    setSaving(false);
+    if (!result.ok) {
+      setFormError(result.error || "Could not save product to database. Please try again.");
+      return;
+    }
     onClose();
   };
 
@@ -826,12 +836,22 @@ export default function AdminProductModal({
           </div>
 
           <div className="admin-editor-footer">
-            <button type="button" className="btn-outline" onClick={onClose}>
+            <button type="button" className="btn-outline" onClick={onClose} disabled={saving}>
               Cancel
             </button>
-            <button type="submit" id="admin-save-product-btn" className="btn-green" style={{ padding: "10px 22px" }}>
+            <button
+              type="submit"
+              id="admin-save-product-btn"
+              className="btn-green"
+              style={{ padding: "10px 22px" }}
+              disabled={saving}
+            >
               <Save size={15} />{" "}
-              {mode === "create" ? "Publish Product to Storefront" : "Save All Changes"}
+              {saving
+                ? "Saving to Database..."
+                : mode === "create"
+                ? "Publish Product to Storefront"
+                : "Save All Changes"}
             </button>
           </div>
         </form>

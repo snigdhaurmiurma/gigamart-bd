@@ -34,6 +34,8 @@ import {
   KeyRound,
   Database,
   RefreshCw,
+  Share2,
+  AlertTriangle,
 } from "lucide-react";
 import {
   COUPONS,
@@ -90,6 +92,7 @@ function AdminDashboardInner({
     deleteContactMessage,
     adminResetCustomerPassword,
     deleteCustomerAccount,
+    showToast,
   } = useStore();
 
   const [refreshing, setRefreshing] = useState(false);
@@ -196,16 +199,53 @@ function AdminDashboardInner({
     return true;
   });
 
-  const handleSaveProduct = (data: Omit<Product, "id">, existingId?: string) => {
+  const handleSaveProduct = async (
+    data: Omit<Product, "id">,
+    existingId?: string
+  ) => {
     if (existingId) {
-      updateProduct(existingId, data);
-    } else {
-      addProduct(data);
+      return updateProduct(existingId, data);
     }
+    const res = await addProduct(data);
+    if (res.ok) {
+      setActiveTab("products");
+    }
+    return res;
   };
 
   return (
     <div className="container" style={{ padding: "22px 14px 64px" }}>
+      {dbHealth?.isVercelEphemeral && (
+        <div
+          role="alert"
+          style={{
+            background: "#fef2f2",
+            border: "1.5px solid #f87171",
+            borderRadius: "10px",
+            padding: "14px 16px",
+            marginBottom: "16px",
+            display: "flex",
+            gap: "12px",
+            alignItems: "flex-start",
+            color: "#7f1d1d",
+            fontSize: "13px",
+            lineHeight: 1.5,
+          }}
+        >
+          <AlertTriangle size={20} color="#dc2626" style={{ flexShrink: 0, marginTop: "2px" }} />
+          <div>
+            <strong style={{ fontSize: "13.5px", color: "#991b1b" }}>
+              Action Required on Vercel: Connect a Free Cloud PostgreSQL Database so Products &amp; Links Work on Every Phone/Browser!
+            </strong>
+            <div style={{ marginTop: "4px" }}>
+              Vercel serverless functions do not keep temporary files across devices. To make every added product, shared link, customer account &amp; order permanent worldwide:
+              <strong> Vercel Dashboard → Your Project → Storage → Create Database → Neon (Postgres) → Connect Project → Redeploy</strong>.
+              Once connected, this alert disappears and the badge turns green (<strong>PostgreSQL Cloud DB Live</strong>).
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Admin Title & Primary Actions */}
       <div
         style={{
@@ -619,8 +659,25 @@ function AdminDashboardInner({
                         >
                           <Copy size={12} />
                         </button>
+                        <button
+                          type="button"
+                          className="btn-outline"
+                          style={{ padding: "5px 7px", fontSize: "11.5px" }}
+                          title="Copy shareable product link"
+                          onClick={async () => {
+                            const url = `${window.location.origin}/product/${encodeURIComponent(prod.slug)}`;
+                            try {
+                              await navigator.clipboard.writeText(url);
+                              showToast(`Share link copied for "${prod.title}"!`);
+                            } catch {
+                              showToast(url);
+                            }
+                          }}
+                        >
+                          <Share2 size={12} />
+                        </button>
                         <Link
-                          href={`/product/${prod.slug}`}
+                          href={`/product/${encodeURIComponent(prod.slug)}`}
                           target="_blank"
                           className="btn-outline"
                           style={{ padding: "5px 7px", fontSize: "11.5px" }}

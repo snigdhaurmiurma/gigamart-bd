@@ -39,6 +39,7 @@ export interface UserProfile {
 export interface DbHealthInfo {
   engine: "postgresql" | "local-server-file";
   connected: boolean;
+  isVercelEphemeral?: boolean;
   label: string;
   counts: {
     products: number;
@@ -52,6 +53,12 @@ export interface DbHealthInfo {
 export interface AuthResult {
   ok: boolean;
   error?: string;
+}
+
+export interface ProductMutationResult {
+  ok: boolean;
+  error?: string;
+  product?: Product;
 }
 
 interface PendingCartAction {
@@ -85,8 +92,11 @@ interface StoreContextType {
   removeSubcategory: (categorySlug: string, name: string) => Promise<void>;
 
   products: Product[];
-  addProduct: (product: Omit<Product, "id">) => Promise<void>;
-  updateProduct: (id: string, patch: Partial<Product>) => Promise<void>;
+  addProduct: (product: Omit<Product, "id">) => Promise<ProductMutationResult>;
+  updateProduct: (
+    id: string,
+    patch: Partial<Product>
+  ) => Promise<ProductMutationResult>;
   deleteProduct: (id: string) => Promise<void>;
   duplicateProduct: (id: string) => Promise<void>;
   resetDefaultProducts: () => Promise<void>;
@@ -192,14 +202,38 @@ const LOCAL_PREF_KEYS = {
   WISHLIST: "gigamart_bd_wishlist_v2",
 };
 
-export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [dbHealth, setDbHealth] = useState<DbHealthInfo | null>(null);
-  const [categories, setCategories] = useState<Category[]>(CATEGORIES);
-  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+export function StoreProvider({
+  children,
+  initialCategories,
+  initialProducts,
+  initialReviews,
+  initialDbHealth,
+}: {
+  children: React.ReactNode;
+  initialCategories?: Category[];
+  initialProducts?: Product[];
+  initialReviews?: ProductReview[];
+  initialDbHealth?: DbHealthInfo | null;
+}) {
+  const [dbHealth, setDbHealth] = useState<DbHealthInfo | null>(
+    initialDbHealth ?? null
+  );
+  const [categories, setCategories] = useState<Category[]>(
+    initialCategories && initialCategories.length > 0
+      ? initialCategories
+      : CATEGORIES
+  );
+  const [products, setProducts] = useState<Product[]>(
+    initialProducts && initialProducts.length > 0
+      ? initialProducts
+      : INITIAL_PRODUCTS
+  );
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [wishlist, setWishlist] = useState<string[]>([]);
-  const [reviews, setReviews] = useState<ProductReview[]>(INITIAL_REVIEWS);
+  const [reviews, setReviews] = useState<ProductReview[]>(
+    initialReviews ?? INITIAL_REVIEWS
+  );
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
   const [customers, setCustomers] = useState<UserProfile[]>([]);
@@ -595,40 +629,69 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // ==================== DATABASE-BACKED PRODUCTS ====================
   const addProduct = useCallback(
-    async (productData: Omit<Product, "id">) => {
-      const res = await fetch("/api/products", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(productData),
-      });
-      const data = await res.json();
-      if (res.ok && data.ok && data.product) {
-        setProducts((prev) => [data.product, ...prev]);
-        if (Array.isArray(data.categories)) setCategories(data.categories);
-        showToast(`নতুন পণ্য "${data.product.title}" ডাটাবেসে যোগ করা হয়েছে!`);
-      } else {
-        showToast(data.error || "Unable to add product.");
+    async (productData: Omit<Product, "id">): Promise<ProductMutationResult> => {
+      try {
+        const res = await fetch("/api/products", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(productData),
+        });
+        if (res.status === 413) {
+          const msg = "Product photos are too large. Please use smaller images or fewer gallery photos.";
+          showToast(msg);
+          return { ok: false, error: msg };
+        }
+        const data = await res.json().catch(() => ({ ok: false, error: `Server error (${res.status})` }));
+        if (res.ok && data.ok && data.product) {
+          setProducts((prev) => [data.product, ...prev]);
+          if (Array.isArray(data.categories)) setCategories(data.categories);
+          showToast(`নতুন পণ্য "${data.product.title}" ডাটাবেসে যোগ করা হয়েছে!`);
+          return { ok: true, product: data.product };
+        }
+        const errMsg = data.error || "Unable to add product. Please verify admin login.";
+        showToast(errMsg);
+        return { ok: false, error: errMsg };
+      } catch {
+        const msg = "Network error while saving product to database.";
+        showToast(msg);
+        return { ok: false, error: msg };
       }
     },
     [showToast]
   );
 
   const updateProduct = useCallback(
-    async (id: string, patch: Partial<Product>) => {
-      const res = await fetch(`/api/products/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      const data = await res.json();
-      if (res.ok && data.ok && data.product) {
-        setProducts((prev) =>
-          prev.map((p) => (p.id === id ? data.product : p))
-        );
-        if (Array.isArray(data.categories)) setCategories(data.categories);
-        showToast("পণ্যের তথ্য ডাটাবেসে আপডেট হয়েছে!");
-      } else {
-        showToast(data.error || "Unable to update product.");
+    async (
+      id: string,
+      patch: Partial<Product>
+    ): Promise<ProductMutationResult> => {
+      try {
+        const res = await fetch(`/api/products/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        });
+        if (res.status === 413) {
+          const msg = "Product photos are too large. Please use smaller images or fewer gallery photos.";
+          showToast(msg);
+          return { ok: false, error: msg };
+        }
+        const data = await res.json().catch(() => ({ ok: false, error: `Server error (${res.status})` }));
+        if (res.ok && data.ok && data.product) {
+          setProducts((prev) =>
+            prev.map((p) => (p.id === id ? data.product : p))
+          );
+          if (Array.isArray(data.categories)) setCategories(data.categories);
+          showToast("পণ্যের তথ্য ডাটাবেসে আপডেট হয়েছে!");
+          return { ok: true, product: data.product };
+        }
+        const errMsg = data.error || "Unable to update product.";
+        showToast(errMsg);
+        return { ok: false, error: errMsg };
+      } catch {
+        const msg = "Network error while updating product in database.";
+        showToast(msg);
+        return { ok: false, error: msg };
       }
     },
     [showToast]

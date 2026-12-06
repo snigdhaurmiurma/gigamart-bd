@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   dbAddProduct,
   dbGetCategories,
+  dbGetProductBySlug,
   dbGetProducts,
   dbResetCatalog,
 } from "@/lib/db";
@@ -9,10 +10,27 @@ import { requireAdmin } from "@/lib/customerSession";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const slug = req.nextUrl.searchParams.get("slug");
+    if (slug) {
+      const product = await dbGetProductBySlug(slug);
+      if (!product) {
+        return NextResponse.json(
+          { ok: false, error: "Product not found." },
+          { status: 404, headers: { "Cache-Control": "no-store, max-age=0" } }
+        );
+      }
+      return NextResponse.json(
+        { ok: true, product },
+        { headers: { "Cache-Control": "no-store, max-age=0" } }
+      );
+    }
     const products = await dbGetProducts();
-    return NextResponse.json({ ok: true, products });
+    return NextResponse.json(
+      { ok: true, products },
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch {
     return NextResponse.json({ ok: false, error: "Failed to load products." }, { status: 500 });
   }

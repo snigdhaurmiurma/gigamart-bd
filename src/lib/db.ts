@@ -36,6 +36,7 @@ export type PublicCustomer = Omit<DbCustomerRecord, "passwordHash">;
 export interface DbHealthInfo {
   engine: "postgresql" | "local-server-file";
   connected: boolean;
+  isVercelEphemeral?: boolean;
   label: string;
   counts: {
     products: number;
@@ -70,15 +71,29 @@ export function toPublicCustomer(rec: DbCustomerRecord): PublicCustomer {
 }
 
 function getPostgresUrl(): string | null {
-  const candidates = [
+  const directCandidates = [
     process.env.DATABASE_URL,
     process.env.POSTGRES_URL,
+    process.env.POSTGRES_URL_NON_POOLING,
     process.env.POSTGRES_PRISMA_URL,
     process.env.SUPABASE_DB_URL,
+    process.env.NEON_DATABASE_URL,
   ];
-  for (const url of candidates) {
+  for (const url of directCandidates) {
     if (url && url.trim().startsWith("postgres")) {
       return url.trim();
+    }
+  }
+  // Also auto-detect custom Vercel Storage prefixes (e.g. STORAGE_DATABASE_URL, GIGAMART_POSTGRES_URL)
+  for (const [key, val] of Object.entries(process.env)) {
+    if (
+      val &&
+      (key.endsWith("_DATABASE_URL") ||
+        key.endsWith("_POSTGRES_URL") ||
+        key.endsWith("_POSTGRES_PRISMA_URL")) &&
+      val.trim().startsWith("postgres")
+    ) {
+      return val.trim();
     }
   }
   return null;
@@ -409,6 +424,7 @@ export async function dbHealth(): Promise<DbHealthInfo> {
     return {
       engine: "postgresql",
       connected: true,
+      isVercelEphemeral: false,
       label: "PostgreSQL Cloud Database (Live)",
       counts: {
         products: Number(p.rows[0]?.count || 0),
@@ -421,10 +437,14 @@ export async function dbHealth(): Promise<DbHealthInfo> {
   }
 
   const db = readLocalDb();
+  const isVercel = Boolean(process.env.VERCEL);
   return {
     engine: "local-server-file",
     connected: true,
-    label: "Server Storage (Connect PostgreSQL for Cloud Multi-Instance)",
+    isVercelEphemeral: isVercel,
+    label: isVercel
+      ? "Temporary Vercel Storage (Connect PostgreSQL for Permanent Multi-Device Sync)"
+      : "Server Storage (Connect PostgreSQL for Cloud Multi-Instance)",
     counts: {
       products: db.products.length,
       categories: db.categories.length,
@@ -532,6 +552,26 @@ export async function dbGetProducts(): Promise<Product[]> {
     return res.rows.map((r) => r.data);
   }
   return readLocalDb().products;
+}
+
+export async function dbGetProductBySlug(rawSlug: string): Promise<Product | null> {
+  const decoded = decodeURIComponent(rawSlug || "").trim().toLowerCase();
+  if (!decoded) return null;
+
+  const pool = getPool();
+  if (pool) {
+    await ensurePgReady(pool);
+    const res = await pool.query<{ data: Product }>(
+      "SELECT data FROM gm_products WHERE LOWER(slug) = $1 OR LOWER(id) = $1 LIMIT 1",
+      [decoded]
+    );
+    return res.rows[0]?.data || null;
+  }
+
+  const found = readLocalDb().products.find(
+    (p) => p.slug.toLowerCase() === decoded || p.id.toLowerCase() === decoded
+  );
+  return found || null;
 }
 
 export async function dbAddProduct(productData: Omit<Product, "id">): Promise<Product> {
