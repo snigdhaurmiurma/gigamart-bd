@@ -76,9 +76,9 @@ export default function InvoicePage() {
               style={{ height: "42px", width: "auto", marginBottom: "6px" }}
             />
             <div style={{ fontSize: "12px", color: "#4b5563" }}>
-              House 24, Road 11, Block F, Banani, Dhaka-1213, Bangladesh
+              House # 6/14, Block # A, Lalmatia, Dhaka-1207, Bangladesh
               <br />
-              Hotline: +880 9612-444262 · support@gigamartbd.com
+              Contact: +88- 01870-699677 · info@gigadigitalagency.com
             </div>
           </div>
 

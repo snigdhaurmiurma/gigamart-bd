@@ -472,11 +472,11 @@ export default function ProductDetailClient({
             }}
           >
             <span className="bn" style={{ fontWeight: 600, color: "#065f46" }}>
-              ফোনে অর্ডার করতে কল করুন: <strong>09612-444262</strong> · bKash,
+              ফোনে অর্ডার করতে কল করুন: <strong>+88- 01870-699677</strong> · bKash,
               Nagad, Card &amp; COD Available
             </span>
             <a
-              href="tel:+8809612444262"
+              href="tel:+8801870699677"
               style={{
                 display: "inline-flex",
                 alignItems: "center",

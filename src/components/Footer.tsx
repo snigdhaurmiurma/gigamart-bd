@@ -17,7 +17,7 @@ import { useStore } from "@/context/StoreContext";
 
 export default function Footer() {
   const pathname = usePathname();
-  const { cartCount, setMobileDrawerOpen } = useStore();
+  const { categories, cartCount, setMobileDrawerOpen } = useStore();
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   useEffect(() => {
@@ -28,11 +28,13 @@ export default function Footer() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  const topCategories = categories.slice(0, 6);
+
   return (
     <>
       {/* Authentic Daraz-Style Multi-Tier Footer */}
       <footer className="daraz-footer">
-        {/* Tier 1: Light Gray Links & App Column (#f4f4f6) */}
+        {/* Tier 1: Light Gray Links & Location Column (#f4f4f6) */}
         <div className="daraz-footer-upper">
           <div className="container">
             <div className="daraz-footer-grid">
@@ -52,7 +54,7 @@ export default function Footer() {
                 <h3 className="daraz-footer-heading">GigaMart BD</h3>
                 <ul className="daraz-footer-links">
                   <li><Link href="/page/about-us">About GigaMart</Link></li>
-                  <li><Link href="/category/all">GigaMart Mall</Link></li>
+                  <li><Link href="/category/all">All Products</Link></li>
                   <li><Link href="/category/all?deals=1">Flash Sale Deals</Link></li>
                   <li><Link href="/page/terms-conditions">Terms &amp; Conditions</Link></li>
                   <li><Link href="/page/privacy-policy">Privacy Policy</Link></li>
@@ -63,12 +65,16 @@ export default function Footer() {
               <div>
                 <h3 className="daraz-footer-heading">Top Categories</h3>
                 <ul className="daraz-footer-links">
-                  <li><Link href="/category/grocery-cooking">Grocery &amp; Cooking</Link></li>
-                  <li><Link href="/category/spices-masala">Spices &amp; Masala</Link></li>
-                  <li><Link href="/category/smartphones-gadgets">Smartphones &amp; Gadgets</Link></li>
-                  <li><Link href="/category/computers-tech">Gigabyte PC &amp; Gaming</Link></li>
-                  <li><Link href="/category/home-appliances">Walton Appliances</Link></li>
-                  <li><Link href="/category/footwear-fashion">Bata Footwear</Link></li>
+                  {topCategories.map((cat) => (
+                    <li key={cat.slug}>
+                      <Link href={`/category/${cat.slug}`}>{cat.name}</Link>
+                    </li>
+                  ))}
+                  <li>
+                    <Link href="/category/all" style={{ fontWeight: 700, color: "#f85606" }}>
+                      Browse All Categories →
+                    </Link>
+                  </li>
                 </ul>
               </div>
 
@@ -77,21 +83,27 @@ export default function Footer() {
                   <img
                     src="/images/gigamart-logo.png"
                     alt="GigaMart — Smart Shopping || Fast & Easy"
-                    style={{ height: "56px", width: "auto" }}
+                    style={{ height: "54px", width: "auto" }}
                   />
                 </Link>
-                <div style={{ fontSize: "13px", fontWeight: 700, color: "#f85606", marginBottom: "4px" }}>
-                  Happy Shopping · Bangladesh
-                </div>
-                <p style={{ fontSize: "12px", color: "#4b5563", margin: "0 0 10px", lineHeight: 1.55 }}>
-                  House 24, Road 11, Banani, Dhaka-1213
+                <h3 className="daraz-footer-heading" style={{ marginBottom: "6px" }}>
+                  Our Location
+                </h3>
+                <p style={{ fontSize: "12.5px", color: "#4b5563", margin: "0 0 12px", lineHeight: 1.65 }}>
+                  <strong>Address:</strong> House # 6/14, Block # A, Lalmatia, Dhaka-1207, Bangladesh
                   <br />
-                  Hotline: <strong>+880 9612-444262</strong>
+                  <strong>Contact:</strong>{" "}
+                  <a href="tel:+8801870699677" style={{ color: "#111827", fontWeight: 600 }}>
+                    +88- 01870-699677
+                  </a>
                   <br />
-                  Email: support@gigamartbd.com
+                  <strong>Email:</strong>{" "}
+                  <a href="mailto:info@gigadigitalagency.com" style={{ color: "#f85606", fontWeight: 600 }}>
+                    info@gigadigitalagency.com
+                  </a>
                 </p>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                  <Link href="/checkout" className="btn-primary" style={{ fontSize: "11.5px", padding: "6px 12px" }}>
+                  <Link href="/category/all" className="btn-primary" style={{ fontSize: "11.5px", padding: "6px 12px" }}>
                     Shop Now
                   </Link>
                   <Link href="/order-track" className="btn-outline" style={{ fontSize: "11.5px", padding: "6px 12px" }}>
@@ -151,7 +163,7 @@ export default function Footer() {
 
       {/* Desktop WhatsApp Support FAB */}
       <a
-        href="https://wa.me/8801711000000?text=Hello%20GigaMart%20BD%2C%20I%20would%20like%20to%20order."
+        href="https://wa.me/8801870699677?text=Hello%20GigaMart%20BD%2C%20I%20would%20like%20to%20order."
         target="_blank"
         rel="noopener noreferrer"
         className="whatsapp-fab"

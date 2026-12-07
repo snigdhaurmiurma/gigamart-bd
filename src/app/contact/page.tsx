@@ -91,30 +91,36 @@ export default function ContactPage() {
         </div>
 
         <div className="panel-card" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-          <h2>Dhaka Head Office & Hotline</h2>
+          <h2>Our Location</h2>
           <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
             <MapPin size={20} color="#f44e20" style={{ flexShrink: 0 }} />
             <div>
-              <strong>Office Address</strong>
+              <strong>Address</strong>
               <div style={{ fontSize: "13.5px", color: "#4b5563" }}>
-                House 24, Road 11, Block F, Banani, Dhaka-1213, Bangladesh
+                House # 6/14, Block # A, Lalmatia, Dhaka-1207, Bangladesh
               </div>
             </div>
           </div>
           <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
             <Phone size={20} color="#0e7a40" style={{ flexShrink: 0 }} />
             <div>
-              <strong>Customer Care Hotline</strong>
+              <strong>Contact</strong>
               <div style={{ fontSize: "13.5px", color: "#4b5563" }}>
-                +880 9612-444262 / +880 1711-000000
+                <a href="tel:+8801870699677" style={{ color: "#111827", fontWeight: 600 }}>
+                  +88- 01870-699677
+                </a>
               </div>
             </div>
           </div>
           <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
             <Mail size={20} color="#f44e20" style={{ flexShrink: 0 }} />
             <div>
-              <strong>Email Support</strong>
-              <div style={{ fontSize: "13.5px", color: "#4b5563" }}>support@gigamartbd.com</div>
+              <strong>Email</strong>
+              <div style={{ fontSize: "13.5px", color: "#4b5563" }}>
+                <a href="mailto:info@gigadigitalagency.com" style={{ color: "#f85606", fontWeight: 600 }}>
+                  info@gigadigitalagency.com
+                </a>
+              </div>
             </div>
           </div>
           <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
@@ -128,7 +134,7 @@ export default function ContactPage() {
           </div>
 
           <a
-            href="https://wa.me/8801711000000"
+            href="https://wa.me/8801870699677"
             target="_blank"
             rel="noopener noreferrer"
             className="btn-green"
