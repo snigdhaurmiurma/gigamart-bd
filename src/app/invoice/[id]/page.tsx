@@ -78,7 +78,7 @@ export default function InvoicePage() {
             <div style={{ fontSize: "12px", color: "#4b5563" }}>
               House # 6/14, Block # A, Lalmatia, Dhaka-1207, Bangladesh
               <br />
-              Contact: +88- 01870-699677 · info@gigadigitalagency.com
+              Contact: +88- 01870-699677 · gigamartbd25@gmail.com
             </div>
           </div>
 

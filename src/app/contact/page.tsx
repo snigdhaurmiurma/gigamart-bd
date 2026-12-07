@@ -117,8 +117,8 @@ export default function ContactPage() {
             <div>
               <strong>Email</strong>
               <div style={{ fontSize: "13.5px", color: "#4b5563" }}>
-                <a href="mailto:info@gigadigitalagency.com" style={{ color: "#f85606", fontWeight: 600 }}>
-                  info@gigadigitalagency.com
+                <a href="mailto:gigamartbd25@gmail.com" style={{ color: "#f85606", fontWeight: 600 }}>
+                  gigamartbd25@gmail.com
                 </a>
               </div>
             </div>

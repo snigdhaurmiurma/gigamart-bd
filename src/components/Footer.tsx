@@ -98,8 +98,8 @@ export default function Footer() {
                   </a>
                   <br />
                   <strong>Email:</strong>{" "}
-                  <a href="mailto:info@gigadigitalagency.com" style={{ color: "#f85606", fontWeight: 600 }}>
-                    info@gigadigitalagency.com
+                  <a href="mailto:gigamartbd25@gmail.com" style={{ color: "#f85606", fontWeight: 600 }}>
+                    gigamartbd25@gmail.com
                   </a>
                 </p>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
