@@ -37,6 +37,7 @@ import {
   Share2,
   AlertTriangle,
   Upload,
+  Download,
 } from "lucide-react";
 import {
   COUPONS,
@@ -185,8 +186,115 @@ function AdminDashboardInner({
   const [resetPwError, setResetPwError] = useState<string | null>(null);
   const [confirmDeleteCustPhone, setConfirmDeleteCustPhone] = useState<string | null>(null);
 
-  // Reset confirmation
+  // Reset confirmation & Backup/Restore state
   const [confirmReset, setConfirmReset] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+
+  const handleExportBackup = () => {
+    try {
+      const payload = {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        categories,
+        products,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `gigamart-catalog-backup-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(
+        `Backup downloaded (${products.length} products, ${categories.length} categories).`
+      );
+    } catch {
+      showToast("Failed to generate backup file.");
+    }
+  };
+
+  const handleImportBackupFile = async (
+    file: File,
+    options?: { replaceAll?: boolean }
+  ) => {
+    setBackupBusy(true);
+    setBackupStatus("Reading backup file...");
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as {
+        categories?: typeof categories;
+        products?: Product[];
+      };
+      const incomingCats = Array.isArray(parsed.categories) ? parsed.categories : [];
+      const incomingProds = Array.isArray(parsed.products) ? parsed.products : [];
+
+      if (incomingCats.length === 0 && incomingProds.length === 0) {
+        setBackupStatus("No categories or products found in this JSON file.");
+        showToast("Invalid backup file — no categories or products found.");
+        setBackupBusy(false);
+        return;
+      }
+
+      const replaceAll = Boolean(options?.replaceAll);
+      let importedCats = 0;
+      let importedProds = 0;
+
+      // Step 1: Import categories (and clear first if replaceAll)
+      if (incomingCats.length > 0 || replaceAll) {
+        setBackupStatus(`Importing ${incomingCats.length} categories...`);
+        const catRes = await fetch("/api/admin/backup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            categories: incomingCats,
+            clearFirst: replaceAll,
+          }),
+        });
+        const catData = await catRes.json();
+        if (!catRes.ok || !catData.ok) {
+          throw new Error(catData.detail || catData.error || "Failed importing categories.");
+        }
+        importedCats += Number(catData.importedCategories || 0);
+      }
+
+      // Step 2: Import products in small safe batches of 5 (avoids Vercel 4.5MB body limit)
+      const BATCH_SIZE = 5;
+      for (let i = 0; i < incomingProds.length; i += BATCH_SIZE) {
+        const batch = incomingProds.slice(i, i + BATCH_SIZE);
+        setBackupStatus(
+          `Importing products ${Math.min(i + batch.length, incomingProds.length)} / ${incomingProds.length}...`
+        );
+        const prodRes = await fetch("/api/admin/backup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ products: batch }),
+        });
+        const prodData = await prodRes.json();
+        if (!prodRes.ok || !prodData.ok) {
+          throw new Error(prodData.detail || prodData.error || "Failed importing product batch.");
+        }
+        importedProds += Number(prodData.importedProducts || 0);
+      }
+
+      setBackupStatus("Refreshing storefront catalog...");
+      await refreshFromServer({ scope: "full" });
+      const doneMsg = `Imported ${importedProds} products & ${importedCats} categories into database!`;
+      setBackupStatus(doneMsg);
+      showToast(doneMsg);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to import backup.";
+      setBackupStatus(`Import error: ${msg}`);
+      showToast(`Backup import failed: ${msg}`);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   const totalRevenue = orders
     .filter((o) => o.status !== "Cancelled" && o.status !== "Returned")
@@ -535,8 +643,83 @@ function AdminDashboardInner({
               >
                 <Flame size={14} /> Hot Deals Only
               </button>
+
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={handleExportBackup}
+                disabled={backupBusy}
+                title="Download all categories & products as a .json backup file"
+              >
+                <Download size={14} /> Export Backup
+              </button>
+
+              <label
+                className="btn-outline"
+                style={{
+                  cursor: backupBusy ? "not-allowed" : "pointer",
+                  opacity: backupBusy ? 0.65 : 1,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                }}
+                title="Import & merge categories and products from a .json backup file"
+              >
+                <Upload size={14} /> {backupBusy ? "Importing..." : "Import Backup"}
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  disabled={backupBusy}
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      void handleImportBackupFile(file, { replaceAll: false });
+                    }
+                    e.currentTarget.value = "";
+                  }}
+                />
+              </label>
             </div>
           </div>
+
+          {backupStatus && (
+            <div
+              style={{
+                marginBottom: "12px",
+                padding: "10px 14px",
+                borderRadius: "8px",
+                background: backupStatus.startsWith("Import error") ? "#fef2f2" : "#ecfdf5",
+                border: backupStatus.startsWith("Import error")
+                  ? "1px solid #fecaca"
+                  : "1px solid #a7f3d0",
+                color: backupStatus.startsWith("Import error") ? "#b91c1c" : "#065f46",
+                fontSize: "12.5px",
+                fontWeight: 600,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "10px",
+              }}
+            >
+              <span>{backupStatus}</span>
+              {!backupBusy && (
+                <button
+                  type="button"
+                  onClick={() => setBackupStatus(null)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: "inherit",
+                    cursor: "pointer",
+                    fontWeight: 700,
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="data-table-wrap">
             <table className="data-table">
@@ -2179,7 +2362,97 @@ function AdminDashboardInner({
           </div>
 
           <div className="panel-card">
-            <h2>Catalog Maintenance</h2>
+            <h2>Catalog Backup &amp; Restore (.json)</h2>
+            <p style={{ fontSize: "13px", color: "#64748b", marginTop: 0 }}>
+              Save a complete local backup of all your categories and products (including photos) to your computer, or import a backup file into any connected PostgreSQL database in 1 click.
+            </p>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "14px" }}>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={handleExportBackup}
+                disabled={backupBusy}
+              >
+                <Download size={14} /> Download Full Backup ({products.length} Products)
+              </button>
+
+              <label
+                className="btn-outline"
+                style={{
+                  cursor: backupBusy ? "not-allowed" : "pointer",
+                  opacity: backupBusy ? 0.65 : 1,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                }}
+              >
+                <Upload size={14} /> {backupBusy ? "Importing..." : "Import & Merge Backup"}
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  disabled={backupBusy}
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      void handleImportBackupFile(file, { replaceAll: false });
+                    }
+                    e.currentTarget.value = "";
+                  }}
+                />
+              </label>
+
+              <label
+                className="btn-outline"
+                style={{
+                  cursor: backupBusy ? "not-allowed" : "pointer",
+                  opacity: backupBusy ? 0.65 : 1,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  borderColor: "#fca5a5",
+                  color: "#b91c1c",
+                }}
+              >
+                <Upload size={14} /> Replace All From Backup
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  disabled={backupBusy}
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      void handleImportBackupFile(file, { replaceAll: true });
+                    }
+                    e.currentTarget.value = "";
+                  }}
+                />
+              </label>
+            </div>
+
+            {backupStatus && (
+              <div
+                style={{
+                  marginBottom: "14px",
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  background: backupStatus.startsWith("Import error") ? "#fef2f2" : "#ecfdf5",
+                  border: backupStatus.startsWith("Import error")
+                    ? "1px solid #fecaca"
+                    : "1px solid #a7f3d0",
+                  color: backupStatus.startsWith("Import error") ? "#b91c1c" : "#065f46",
+                  fontSize: "12.5px",
+                  fontWeight: 600,
+                }}
+              >
+                {backupStatus}
+              </div>
+            )}
+
+            <hr style={{ border: "none", borderTop: "1px solid #e5e7eb", margin: "16px 0" }} />
+
+            <h3 style={{ margin: "0 0 6px", fontSize: "15px" }}>Reset Default Catalog</h3>
             <p style={{ fontSize: "13px", color: "#64748b", marginTop: 0 }}>
               Need to restore the original 50 authentic Bangladeshi catalog products with real photography?
             </p>

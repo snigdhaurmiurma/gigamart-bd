@@ -957,6 +957,114 @@ export async function dbResetCatalog(): Promise<{ categories: Category[]; produc
   return { categories: db.categories, products: db.products };
 }
 
+export async function dbImportCatalogBatch(params: {
+  categories?: Category[];
+  products?: Product[];
+  clearFirst?: boolean;
+}): Promise<{ importedCategories: number; importedProducts: number }> {
+  const incomingCats = Array.isArray(params.categories) ? params.categories : [];
+  const incomingProds = Array.isArray(params.products) ? params.products : [];
+
+  const pool = getPool();
+  if (pool) {
+    await ensurePgReady(pool);
+    if (params.clearFirst) {
+      await pool.query("DELETE FROM gm_products");
+      await pool.query("DELETE FROM gm_categories");
+    }
+
+    let importedCategories = 0;
+    for (let i = 0; i < incomingCats.length; i++) {
+      const c = incomingCats[i];
+      if (!c || !c.slug || !c.name) continue;
+      const subs = Array.isArray(c.subcategories) ? c.subcategories : ["General"];
+      await pool.query(
+        `INSERT INTO gm_categories (slug, name, bn_name, icon, accent, subcategories, image, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
+         ON CONFLICT (slug) DO UPDATE SET
+           name = EXCLUDED.name,
+           bn_name = EXCLUDED.bn_name,
+           icon = EXCLUDED.icon,
+           accent = EXCLUDED.accent,
+           subcategories = EXCLUDED.subcategories,
+           image = COALESCE(EXCLUDED.image, gm_categories.image)`,
+        [
+          String(c.slug).trim(),
+          String(c.name).trim(),
+          String(c.bnName || c.name).trim(),
+          String(c.icon || "Tag"),
+          String(c.accentColor || "#f85606"),
+          JSON.stringify(subs),
+          c.image || null,
+          i,
+        ]
+      );
+      importedCategories++;
+    }
+
+    let importedProducts = 0;
+    for (let i = 0; i < incomingProds.length; i++) {
+      const p = incomingProds[i];
+      if (!p || !p.id || !p.slug || !p.title) continue;
+      const safeId = String(p.id).trim();
+      let safeSlug = String(p.slug).trim();
+      const slugConflict = await pool.query<{ id: string }>(
+        "SELECT id FROM gm_products WHERE slug = $1 AND id <> $2 LIMIT 1",
+        [safeSlug, safeId]
+      );
+      if (slugConflict.rows.length > 0) {
+        safeSlug = `${safeSlug}-${Date.now().toString().slice(-4)}-${i}`;
+      }
+      const normalized: Product = { ...p, id: safeId, slug: safeSlug };
+      await pool.query(
+        `INSERT INTO gm_products (id, slug, data, sort_order)
+         VALUES ($1, $2, $3::jsonb, -1)
+         ON CONFLICT (id) DO UPDATE SET
+           slug = EXCLUDED.slug,
+           data = EXCLUDED.data`,
+        [safeId, safeSlug, JSON.stringify(normalized)]
+      );
+      importedProducts++;
+    }
+
+    invalidateCatalogCache();
+    return { importedCategories, importedProducts };
+  }
+
+  const db = readLocalDb();
+  if (params.clearFirst) {
+    db.categories = [];
+    db.products = [];
+  }
+
+  let importedCategories = 0;
+  for (const c of incomingCats) {
+    if (!c || !c.slug || !c.name) continue;
+    const idx = db.categories.findIndex((x) => x.slug === c.slug);
+    if (idx >= 0) {
+      db.categories[idx] = { ...db.categories[idx], ...c };
+    } else {
+      db.categories.push(c);
+    }
+    importedCategories++;
+  }
+
+  let importedProducts = 0;
+  for (const p of incomingProds) {
+    if (!p || !p.id || !p.slug || !p.title) continue;
+    const idx = db.products.findIndex((x) => x.id === p.id || x.slug === p.slug);
+    if (idx >= 0) {
+      db.products[idx] = { ...db.products[idx], ...p };
+    } else {
+      db.products.unshift(p);
+    }
+    importedProducts++;
+  }
+
+  writeLocalDb(db);
+  return { importedCategories, importedProducts };
+}
+
 // ==================== CUSTOMERS ====================
 export async function dbGetAllCustomers(): Promise<PublicCustomer[]> {
   const pool = getPool();
