@@ -130,8 +130,20 @@ function getPool(): Pool | null {
   if (!url) return null;
   if (!globalForDb.__gmPgPool) {
     const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
+    let normalizedUrl = url;
+    if (!isLocal) {
+      try {
+        const parsed = new URL(url);
+        // pg-connection-string treats ?sslmode=require as verify-full and overrides pool.ssl,
+        // which breaks Aiven/Supabase custom CA certificates unless stripped here.
+        parsed.searchParams.delete("sslmode");
+        normalizedUrl = parsed.toString();
+      } catch {
+        normalizedUrl = url;
+      }
+    }
     const pool = new Pool({
-      connectionString: url,
+      connectionString: normalizedUrl,
       ssl: isLocal ? false : { rejectUnauthorized: false },
       max: 10,
       idleTimeoutMillis: 20_000,
