@@ -128,14 +128,15 @@ function AdminDashboardInner({
 
   const [refreshing, setRefreshing] = useState(false);
 
-  // Immediately pull live admin dataset (all orders, customers, messages) from DB after AdminAuthGate passes, and keep synced
+  // Pull live admin dataset (orders, customers, messages) without re-downloading full product images on every tick
   useEffect(() => {
     const initial = setTimeout(() => {
-      void refreshFromServer();
+      void refreshFromServer({ scope: "session" });
     }, 0);
     const timer = setInterval(() => {
-      void refreshFromServer();
-    }, 20_000);
+      if (typeof document !== "undefined" && document.hidden) return;
+      void refreshFromServer({ scope: "session" });
+    }, 60_000);
     return () => {
       clearTimeout(initial);
       clearInterval(timer);
@@ -144,7 +145,7 @@ function AdminDashboardInner({
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
-    await refreshFromServer();
+    await refreshFromServer({ scope: "full" });
     setRefreshing(false);
   };
 

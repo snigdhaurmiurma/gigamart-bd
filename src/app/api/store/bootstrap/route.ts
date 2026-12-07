@@ -20,12 +20,17 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const [categories, products, reviews, health] = await Promise.all([
-      dbGetCategories(),
-      dbGetProducts(),
-      dbGetReviews(),
-      dbHealth(),
-    ]);
+    const scope = req.nextUrl.searchParams.get("scope");
+    const sessionOnly = scope === "session";
+
+    const [categories, products, reviews, health] = sessionOnly
+      ? [undefined, undefined, undefined, await dbHealth()]
+      : await Promise.all([
+          dbGetCategories(),
+          dbGetProducts(),
+          dbGetReviews(),
+          dbHealth(),
+        ]);
 
     const adminSession = requireAdmin(req);
     const custSession = getCustomerSession(req);
@@ -62,9 +67,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         ok: true,
-        categories,
-        products,
-        reviews,
+        ...(categories ? { categories } : {}),
+        ...(products ? { products } : {}),
+        ...(reviews ? { reviews } : {}),
         user,
         addresses,
         orders,

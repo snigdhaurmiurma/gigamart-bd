@@ -100,11 +100,30 @@ function getPostgresUrl(): string | null {
   return null;
 }
 
+interface TimedCache<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const CATALOG_CACHE_TTL_MS = 5 * 60_000; // 5 minutes
+const HEALTH_CACHE_TTL_MS = 2 * 60_000; // 2 minutes
+
 const globalForDb = globalThis as unknown as {
   __gmPgPool?: Pool;
   __gmPgReadyPromise?: Promise<void>;
   __gmLocalDbCache?: LocalDbSchema;
+  __gmCategoriesCache?: TimedCache<Category[]>;
+  __gmProductsCache?: TimedCache<Product[]>;
+  __gmReviewsCache?: TimedCache<ProductReview[]>;
+  __gmHealthCache?: TimedCache<DbHealthInfo>;
 };
+
+export function invalidateCatalogCache(): void {
+  globalForDb.__gmCategoriesCache = undefined;
+  globalForDb.__gmProductsCache = undefined;
+  globalForDb.__gmReviewsCache = undefined;
+  globalForDb.__gmHealthCache = undefined;
+}
 
 function getPool(): Pool | null {
   const url = getPostgresUrl();
@@ -469,6 +488,10 @@ function mapPgCustomer(r: PgCustomerRow): DbCustomerRecord {
 export async function dbHealth(): Promise<DbHealthInfo> {
   const pool = getPool();
   if (pool) {
+    const cached = globalForDb.__gmHealthCache;
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
     await ensurePgReady(pool);
     const [p, c, cu, o, m] = await Promise.all([
       pool.query<{ count: string }>("SELECT COUNT(*)::text AS count FROM gm_products"),
@@ -477,7 +500,7 @@ export async function dbHealth(): Promise<DbHealthInfo> {
       pool.query<{ count: string }>("SELECT COUNT(*)::text AS count FROM gm_orders"),
       pool.query<{ count: string }>("SELECT COUNT(*)::text AS count FROM gm_messages"),
     ]);
-    return {
+    const info: DbHealthInfo = {
       engine: "postgresql",
       connected: true,
       isVercelEphemeral: false,
@@ -490,6 +513,8 @@ export async function dbHealth(): Promise<DbHealthInfo> {
         messages: Number(m.rows[0]?.count || 0),
       },
     };
+    globalForDb.__gmHealthCache = { value: info, expiresAt: Date.now() + HEALTH_CACHE_TTL_MS };
+    return info;
   }
 
   const db = readLocalDb();
@@ -515,6 +540,10 @@ export async function dbHealth(): Promise<DbHealthInfo> {
 export async function dbGetCategories(): Promise<Category[]> {
   const pool = getPool();
   if (pool) {
+    const cached = globalForDb.__gmCategoriesCache;
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
     await ensurePgReady(pool);
     try {
       const res = await pool.query<{
@@ -526,7 +555,7 @@ export async function dbGetCategories(): Promise<Category[]> {
         subcategories: string[];
         image: string | null;
       }>("SELECT slug, name, bn_name, icon, accent, subcategories, image FROM gm_categories ORDER BY sort_order ASC");
-      return res.rows.map((r) => ({
+      const rows = res.rows.map((r) => ({
         slug: r.slug,
         name: r.name,
         bnName: r.bn_name,
@@ -535,6 +564,8 @@ export async function dbGetCategories(): Promise<Category[]> {
         subcategories: Array.isArray(r.subcategories) ? r.subcategories : [],
         image: r.image || undefined,
       }));
+      globalForDb.__gmCategoriesCache = { value: rows, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+      return rows;
     } catch (err) {
       const pgErr = err as { code?: string };
       if (pgErr?.code === "42703") {
@@ -546,7 +577,7 @@ export async function dbGetCategories(): Promise<Category[]> {
           accent: string;
           subcategories: string[];
         }>("SELECT slug, name, bn_name, icon, accent, subcategories FROM gm_categories ORDER BY sort_order ASC");
-        return res.rows.map((r) => ({
+        const rows = res.rows.map((r) => ({
           slug: r.slug,
           name: r.name,
           bnName: r.bn_name,
@@ -554,6 +585,8 @@ export async function dbGetCategories(): Promise<Category[]> {
           accentColor: r.accent,
           subcategories: Array.isArray(r.subcategories) ? r.subcategories : [],
         }));
+        globalForDb.__gmCategoriesCache = { value: rows, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+        return rows;
       }
       throw err;
     }
@@ -615,6 +648,7 @@ export async function dbAddCategory(params: {
         nextOrder,
       ]
     );
+    invalidateCatalogCache();
     return { category: newCategory, categories: await dbGetCategories() };
   }
 
@@ -643,6 +677,7 @@ export async function dbUpdateCategory(
       "UPDATE gm_categories SET name = $1, bn_name = $2, accent = $3, image = $4 WHERE slug = $5",
       [nextName, nextBn, nextAccent, nextImg, slug]
     );
+    invalidateCatalogCache();
     return dbGetCategories();
   }
 
@@ -667,6 +702,7 @@ export async function dbDeleteCategory(slug: string): Promise<Category[]> {
   if (pool) {
     await ensurePgReady(pool);
     await pool.query("DELETE FROM gm_categories WHERE slug = $1", [slug]);
+    invalidateCatalogCache();
     return dbGetCategories();
   }
 
@@ -694,6 +730,7 @@ export async function dbAddSubcategory(categorySlug: string, name: string): Prom
           "UPDATE gm_categories SET subcategories = $1::jsonb WHERE slug = $2",
           [JSON.stringify([...subs, cleaned]), categorySlug]
         );
+        invalidateCatalogCache();
       }
     }
     return dbGetCategories();
@@ -723,6 +760,7 @@ export async function dbRemoveSubcategory(categorySlug: string, name: string): P
         "UPDATE gm_categories SET subcategories = $1::jsonb WHERE slug = $2",
         [JSON.stringify(subs.filter((s) => s !== name)), categorySlug]
       );
+      invalidateCatalogCache();
     }
     return dbGetCategories();
   }
@@ -741,11 +779,17 @@ export async function dbRemoveSubcategory(categorySlug: string, name: string): P
 export async function dbGetProducts(): Promise<Product[]> {
   const pool = getPool();
   if (pool) {
+    const cached = globalForDb.__gmProductsCache;
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
     await ensurePgReady(pool);
     const res = await pool.query<{ data: Product }>(
       "SELECT data FROM gm_products ORDER BY sort_order ASC, created_at DESC"
     );
-    return res.rows.map((r) => r.data);
+    const rows = res.rows.map((r) => r.data);
+    globalForDb.__gmProductsCache = { value: rows, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+    return rows;
   }
   return readLocalDb().products;
 }
@@ -756,6 +800,13 @@ export async function dbGetProductBySlug(rawSlug: string): Promise<Product | nul
 
   const pool = getPool();
   if (pool) {
+    const cached = globalForDb.__gmProductsCache;
+    if (cached && cached.expiresAt > Date.now()) {
+      const hit = cached.value.find(
+        (p) => p.slug.toLowerCase() === decoded || p.id.toLowerCase() === decoded
+      );
+      if (hit) return hit;
+    }
     await ensurePgReady(pool);
     const res = await pool.query<{ data: Product }>(
       "SELECT data FROM gm_products WHERE LOWER(slug) = $1 OR LOWER(id) = $1 LIMIT 1",
@@ -789,6 +840,7 @@ export async function dbAddProduct(productData: Omit<Product, "id">): Promise<Pr
        VALUES ($1, $2, $3::jsonb, -1)`,
       [newProduct.id, newProduct.slug, JSON.stringify(newProduct)]
     );
+    invalidateCatalogCache();
     if (newProduct.subcategory) {
       await dbAddSubcategory(newProduct.categorySlug, newProduct.subcategory);
     }
@@ -830,6 +882,7 @@ export async function dbUpdateProduct(id: string, patch: Partial<Product>): Prom
       "UPDATE gm_products SET slug = $1, data = $2::jsonb WHERE id = $3",
       [updated.slug, JSON.stringify(updated), id]
     );
+    invalidateCatalogCache();
     if (updated.subcategory && updated.categorySlug) {
       await dbAddSubcategory(updated.categorySlug, updated.subcategory);
     }
@@ -863,6 +916,7 @@ export async function dbDeleteProduct(id: string): Promise<void> {
   if (pool) {
     await ensurePgReady(pool);
     await pool.query("DELETE FROM gm_products WHERE id = $1", [id]);
+    invalidateCatalogCache();
     return;
   }
   const db = readLocalDb();
@@ -892,6 +946,7 @@ export async function dbResetCatalog(): Promise<{ categories: Category[]; produc
         [p.id, p.slug, JSON.stringify(p), i]
       );
     }
+    invalidateCatalogCache();
     return { categories: await dbGetCategories(), products: await dbGetProducts() };
   }
 
@@ -1402,6 +1457,10 @@ export async function dbDeleteOrder(orderId: string): Promise<void> {
 export async function dbGetReviews(): Promise<ProductReview[]> {
   const pool = getPool();
   if (pool) {
+    const cached = globalForDb.__gmReviewsCache;
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
     await ensurePgReady(pool);
     const res = await pool.query<{
       id: string;
@@ -1411,8 +1470,8 @@ export async function dbGetReviews(): Promise<ProductReview[]> {
       comment: string;
       verified_purchase: boolean;
       created_at: Date | string;
-    }>("SELECT * FROM gm_reviews ORDER BY created_at DESC");
-    return res.rows.map((r) => ({
+    }>("SELECT id, product_id, author, rating, comment, verified_purchase, created_at FROM gm_reviews ORDER BY created_at DESC");
+    const rows = res.rows.map((r) => ({
       id: r.id,
       productId: r.product_id,
       author: r.author,
@@ -1421,6 +1480,8 @@ export async function dbGetReviews(): Promise<ProductReview[]> {
       verifiedPurchase: r.verified_purchase,
       createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
     }));
+    globalForDb.__gmReviewsCache = { value: rows, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+    return rows;
   }
   return readLocalDb().reviews;
 }
@@ -1471,6 +1532,7 @@ export async function dbAddReview(params: {
         p.id,
       ]);
     }
+    invalidateCatalogCache();
     return created;
   }
 

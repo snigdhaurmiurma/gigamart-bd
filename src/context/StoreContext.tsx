@@ -85,7 +85,7 @@ interface PlaceOrderPayload {
 
 interface StoreContextType {
   dbHealth: DbHealthInfo | null;
-  refreshFromServer: () => Promise<void>;
+  refreshFromServer: (options?: { scope?: "full" | "session" }) => Promise<void>;
 
   categories: Category[];
   addCategory: (payload: {
@@ -275,9 +275,11 @@ export function StoreProvider({
     return () => clearTimeout(t);
   }, [toastMessage]);
 
-  const refreshFromServer = useCallback(async () => {
+  const refreshFromServer = useCallback(async (options?: { scope?: "full" | "session" }) => {
     try {
-      const res = await fetch("/api/store/bootstrap", {
+      const scope = options?.scope || "full";
+      const url = scope === "session" ? "/api/store/bootstrap?scope=session" : "/api/store/bootstrap";
+      const res = await fetch(url, {
         method: "GET",
         cache: "no-store",
       });
@@ -304,7 +306,8 @@ export function StoreProvider({
     }
   }, []);
 
-  // Hydrate cart/wishlist from browser storage + live business data from server database
+  // Hydrate cart/wishlist from browser storage + live session from server (avoiding duplicate full catalog download when SSR already loaded it)
+  const hadInitialLiveDb = Boolean(initialDbHealth?.connected);
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
@@ -316,12 +319,12 @@ export function StoreProvider({
         if (savedWishlist) setWishlist(JSON.parse(savedWishlist));
       } catch {}
       setLocalHydrated(true);
-      void refreshFromServer();
+      void refreshFromServer({ scope: hadInitialLiveDb ? "session" : "full" });
     });
     return () => {
       active = false;
     };
-  }, [refreshFromServer]);
+  }, [refreshFromServer, hadInitialLiveDb]);
 
   useEffect(() => {
     if (!localHydrated) return;

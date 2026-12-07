@@ -48,7 +48,7 @@ function makeProductSlug(rawTitle: string): string {
   return `${base || "product"}-${Date.now().toString().slice(-4)}`;
 }
 
-async function compressFileToDataUrl(file: File, maxDim = 720): Promise<string> {
+async function compressFileToDataUrl(file: File, maxDim = 540): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Failed to read file"));
@@ -66,7 +66,7 @@ async function compressFileToDataUrl(file: File, maxDim = 720): Promise<string> 
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
+        resolve(canvas.toDataURL("image/jpeg", 0.74));
       };
       img.src = String(reader.result || "");
     };
