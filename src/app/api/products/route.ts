@@ -5,6 +5,7 @@ import {
   dbGetProductBySlug,
   dbGetProducts,
   dbResetCatalog,
+  sanitizeDbError,
 } from "@/lib/db";
 import { requireAdmin } from "@/lib/customerSession";
 
@@ -31,8 +32,13 @@ export async function GET(req: NextRequest) {
       { ok: true, products },
       { headers: { "Cache-Control": "no-store, max-age=0" } }
     );
-  } catch {
-    return NextResponse.json({ ok: false, error: "Failed to load products." }, { status: 500 });
+  } catch (err) {
+    console.error("GET /api/products error:", err);
+    const diag = sanitizeDbError(err);
+    return NextResponse.json(
+      { ok: false, error: "Failed to load products.", code: diag.code, detail: diag.detail },
+      { status: 500 }
+    );
   }
 }
 

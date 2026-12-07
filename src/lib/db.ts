@@ -202,9 +202,55 @@ function writeLocalDb(data: LocalDbSchema): void {
 }
 
 // ==================== POSTGRESQL AUTO-BOOTSTRAP & SEED ====================
+export function sanitizeDbError(err: unknown): { code?: string; detail: string } {
+  const e = err as { code?: string; message?: string } | null;
+  const rawMsg = typeof e?.message === "string" ? e.message : String(err || "Unknown database error");
+  const safeMsg = rawMsg.replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, "[redacted-db-url]").slice(0, 300);
+  return {
+    code: typeof e?.code === "string" ? e.code : undefined,
+    detail: safeMsg,
+  };
+}
+
+async function ensureCategoryImageColumn(pool: Pool): Promise<void> {
+  try {
+    const colCheck = await pool.query<{ exists: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM information_schema.columns
+         WHERE table_schema = 'public'
+           AND table_name = 'gm_categories'
+           AND column_name = 'image'
+       ) AS exists`
+    );
+    if (!colCheck.rows[0]?.exists) {
+      await pool.query("ALTER TABLE gm_categories ADD COLUMN IF NOT EXISTS image TEXT");
+    }
+  } catch (err) {
+    console.warn("Optional gm_categories.image column migration skipped:", err);
+  }
+}
+
 async function ensurePgReady(pool: Pool): Promise<void> {
   if (!globalForDb.__gmPgReadyPromise) {
     globalForDb.__gmPgReadyPromise = (async () => {
+      // Fast-path: if core tables already exist on a live DB, avoid running heavy DDL locks on every cold start
+      const existingTables = await pool.query<{ ready: boolean }>(
+        `SELECT (
+           to_regclass('public.gm_categories') IS NOT NULL
+           AND to_regclass('public.gm_products') IS NOT NULL
+           AND to_regclass('public.gm_customers') IS NOT NULL
+           AND to_regclass('public.gm_addresses') IS NOT NULL
+           AND to_regclass('public.gm_orders') IS NOT NULL
+           AND to_regclass('public.gm_reviews') IS NOT NULL
+           AND to_regclass('public.gm_messages') IS NOT NULL
+         ) AS ready`
+      );
+
+      if (existingTables.rows[0]?.ready) {
+        await ensureCategoryImageColumn(pool);
+        return;
+      }
+
       await pool.query(`
         CREATE TABLE IF NOT EXISTS gm_categories (
           slug TEXT PRIMARY KEY,
@@ -213,6 +259,7 @@ async function ensurePgReady(pool: Pool): Promise<void> {
           icon TEXT NOT NULL,
           accent TEXT NOT NULL,
           subcategories JSONB NOT NULL DEFAULT '[]'::jsonb,
+          image TEXT,
           sort_order INT NOT NULL DEFAULT 0
         );
 
@@ -287,9 +334,9 @@ async function ensurePgReady(pool: Pool): Promise<void> {
           status TEXT NOT NULL DEFAULT 'New',
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
-
-        ALTER TABLE gm_categories ADD COLUMN IF NOT EXISTS image TEXT;
       `);
+
+      await ensureCategoryImageColumn(pool);
 
       // Seed Categories once if table is empty
       const catCount = await pool.query<{ count: string }>(
@@ -469,24 +516,47 @@ export async function dbGetCategories(): Promise<Category[]> {
   const pool = getPool();
   if (pool) {
     await ensurePgReady(pool);
-    const res = await pool.query<{
-      slug: string;
-      name: string;
-      bn_name: string;
-      icon: string;
-      accent: string;
-      subcategories: string[];
-      image: string | null;
-    }>("SELECT slug, name, bn_name, icon, accent, subcategories, image FROM gm_categories ORDER BY sort_order ASC");
-    return res.rows.map((r) => ({
-      slug: r.slug,
-      name: r.name,
-      bnName: r.bn_name,
-      icon: r.icon,
-      accentColor: r.accent,
-      subcategories: Array.isArray(r.subcategories) ? r.subcategories : [],
-      image: r.image || undefined,
-    }));
+    try {
+      const res = await pool.query<{
+        slug: string;
+        name: string;
+        bn_name: string;
+        icon: string;
+        accent: string;
+        subcategories: string[];
+        image: string | null;
+      }>("SELECT slug, name, bn_name, icon, accent, subcategories, image FROM gm_categories ORDER BY sort_order ASC");
+      return res.rows.map((r) => ({
+        slug: r.slug,
+        name: r.name,
+        bnName: r.bn_name,
+        icon: r.icon,
+        accentColor: r.accent,
+        subcategories: Array.isArray(r.subcategories) ? r.subcategories : [],
+        image: r.image || undefined,
+      }));
+    } catch (err) {
+      const pgErr = err as { code?: string };
+      if (pgErr?.code === "42703") {
+        const res = await pool.query<{
+          slug: string;
+          name: string;
+          bn_name: string;
+          icon: string;
+          accent: string;
+          subcategories: string[];
+        }>("SELECT slug, name, bn_name, icon, accent, subcategories FROM gm_categories ORDER BY sort_order ASC");
+        return res.rows.map((r) => ({
+          slug: r.slug,
+          name: r.name,
+          bnName: r.bn_name,
+          icon: r.icon,
+          accentColor: r.accent,
+          subcategories: Array.isArray(r.subcategories) ? r.subcategories : [],
+        }));
+      }
+      throw err;
+    }
   }
   return readLocalDb().categories;
 }

@@ -11,6 +11,7 @@ import {
   dbHealth,
   dbFindCustomerById,
   normalizeBdPhone,
+  sanitizeDbError,
   toPublicCustomer,
 } from "@/lib/db";
 import { getCustomerSession, requireAdmin } from "@/lib/customerSession";
@@ -75,8 +76,9 @@ export async function GET(req: NextRequest) {
     );
   } catch (err) {
     console.error("Bootstrap DB error:", err);
+    const diag = sanitizeDbError(err);
     return NextResponse.json(
-      { ok: false, error: "Failed to load database state." },
+      { ok: false, error: "Failed to load database state.", code: diag.code, detail: diag.detail },
       { status: 500 }
     );
   }
