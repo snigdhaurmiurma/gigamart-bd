@@ -287,6 +287,8 @@ async function ensurePgReady(pool: Pool): Promise<void> {
           status TEXT NOT NULL DEFAULT 'New',
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        ALTER TABLE gm_categories ADD COLUMN IF NOT EXISTS image TEXT;
       `);
 
       // Seed Categories once if table is empty
@@ -474,7 +476,8 @@ export async function dbGetCategories(): Promise<Category[]> {
       icon: string;
       accent: string;
       subcategories: string[];
-    }>("SELECT slug, name, bn_name, icon, accent, subcategories FROM gm_categories ORDER BY sort_order ASC");
+      image: string | null;
+    }>("SELECT slug, name, bn_name, icon, accent, subcategories, image FROM gm_categories ORDER BY sort_order ASC");
     return res.rows.map((r) => ({
       slug: r.slug,
       name: r.name,
@@ -482,9 +485,125 @@ export async function dbGetCategories(): Promise<Category[]> {
       icon: r.icon,
       accentColor: r.accent,
       subcategories: Array.isArray(r.subcategories) ? r.subcategories : [],
+      image: r.image || undefined,
     }));
   }
   return readLocalDb().categories;
+}
+
+export async function dbAddCategory(params: {
+  name: string;
+  bnName?: string;
+  accentColor?: string;
+  image?: string;
+  subcategories?: string[];
+}): Promise<{ category: Category; categories: Category[] }> {
+  const cleanName = params.name.trim();
+  const baseSlug =
+    cleanName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || `category-${Date.now().toString().slice(-4)}`;
+
+  const existing = await dbGetCategories();
+  let slug = baseSlug;
+  if (existing.some((c) => c.slug === slug)) {
+    slug = `${baseSlug}-${Date.now().toString().slice(-4)}`;
+  }
+
+  const subs = (params.subcategories || [])
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const newCategory: Category = {
+    slug,
+    name: cleanName,
+    bnName: params.bnName?.trim() || cleanName,
+    icon: "Tag",
+    accentColor: params.accentColor?.trim() || "#f85606",
+    subcategories: subs.length > 0 ? subs : ["General"],
+    image: params.image?.trim() || undefined,
+  };
+
+  const pool = getPool();
+  if (pool) {
+    await ensurePgReady(pool);
+    const maxOrder = await pool.query<{ max_order: number | null }>(
+      "SELECT MAX(sort_order) AS max_order FROM gm_categories"
+    );
+    const nextOrder = Number(maxOrder.rows[0]?.max_order ?? existing.length) + 1;
+    await pool.query(
+      `INSERT INTO gm_categories (slug, name, bn_name, icon, accent, subcategories, image, sort_order)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)`,
+      [
+        newCategory.slug,
+        newCategory.name,
+        newCategory.bnName,
+        newCategory.icon,
+        newCategory.accentColor,
+        JSON.stringify(newCategory.subcategories),
+        newCategory.image || null,
+        nextOrder,
+      ]
+    );
+    return { category: newCategory, categories: await dbGetCategories() };
+  }
+
+  const db = readLocalDb();
+  db.categories = [...db.categories, newCategory];
+  writeLocalDb(db);
+  return { category: newCategory, categories: db.categories };
+}
+
+export async function dbUpdateCategory(
+  slug: string,
+  patch: { name?: string; bnName?: string; accentColor?: string; image?: string }
+): Promise<Category[]> {
+  const pool = getPool();
+  if (pool) {
+    await ensurePgReady(pool);
+    const existing = await dbGetCategories();
+    const target = existing.find((c) => c.slug === slug);
+    if (!target) return existing;
+    const nextName = patch.name?.trim() || target.name;
+    const nextBn = patch.bnName?.trim() || target.bnName;
+    const nextAccent = patch.accentColor?.trim() || target.accentColor;
+    const nextImg =
+      patch.image !== undefined ? patch.image.trim() || null : target.image || null;
+    await pool.query(
+      "UPDATE gm_categories SET name = $1, bn_name = $2, accent = $3, image = $4 WHERE slug = $5",
+      [nextName, nextBn, nextAccent, nextImg, slug]
+    );
+    return dbGetCategories();
+  }
+
+  const db = readLocalDb();
+  db.categories = db.categories.map((cat) =>
+    cat.slug === slug
+      ? {
+          ...cat,
+          name: patch.name?.trim() || cat.name,
+          bnName: patch.bnName?.trim() || cat.bnName,
+          accentColor: patch.accentColor?.trim() || cat.accentColor,
+          image: patch.image !== undefined ? patch.image.trim() || undefined : cat.image,
+        }
+      : cat
+  );
+  writeLocalDb(db);
+  return db.categories;
+}
+
+export async function dbDeleteCategory(slug: string): Promise<Category[]> {
+  const pool = getPool();
+  if (pool) {
+    await ensurePgReady(pool);
+    await pool.query("DELETE FROM gm_categories WHERE slug = $1", [slug]);
+    return dbGetCategories();
+  }
+
+  const db = readLocalDb();
+  db.categories = db.categories.filter((c) => c.slug !== slug);
+  writeLocalDb(db);
+  return db.categories;
 }
 
 export async function dbAddSubcategory(categorySlug: string, name: string): Promise<Category[]> {

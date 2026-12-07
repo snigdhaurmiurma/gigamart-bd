@@ -88,6 +88,18 @@ interface StoreContextType {
   refreshFromServer: () => Promise<void>;
 
   categories: Category[];
+  addCategory: (payload: {
+    name: string;
+    bnName?: string;
+    accentColor?: string;
+    image?: string;
+    subcategories?: string[];
+  }) => Promise<{ ok: boolean; error?: string; category?: Category }>;
+  updateCategory: (
+    slug: string,
+    patch: { name?: string; bnName?: string; accentColor?: string; image?: string }
+  ) => Promise<void>;
+  deleteCategory: (slug: string) => Promise<void>;
   addSubcategory: (categorySlug: string, name: string) => Promise<void>;
   removeSubcategory: (categorySlug: string, name: string) => Promise<void>;
 
@@ -473,7 +485,74 @@ export function StoreProvider({
     [wishlist]
   );
 
-  // ==================== DATABASE-BACKED SUBCATEGORIES ====================
+  // ==================== DATABASE-BACKED CATEGORIES & SUBCATEGORIES ====================
+  const addCategory = useCallback(
+    async (payload: {
+      name: string;
+      bnName?: string;
+      accentColor?: string;
+      image?: string;
+      subcategories?: string[];
+    }): Promise<{ ok: boolean; error?: string; category?: Category }> => {
+      try {
+        const res = await fetch("/api/categories", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({ ok: false, error: `Server error (${res.status})` }));
+        if (res.ok && data.ok && Array.isArray(data.categories)) {
+          setCategories(data.categories);
+          showToast(`নতুন ক্যাটাগরি "${data.category?.name || payload.name}" যোগ করা হয়েছে!`);
+          return { ok: true, category: data.category };
+        }
+        const errMsg = data.error || "Unable to create category.";
+        showToast(errMsg);
+        return { ok: false, error: errMsg };
+      } catch {
+        const msg = "Network error while creating category.";
+        showToast(msg);
+        return { ok: false, error: msg };
+      }
+    },
+    [showToast]
+  );
+
+  const updateCategory = useCallback(
+    async (
+      slug: string,
+      patch: { name?: string; bnName?: string; accentColor?: string; image?: string }
+    ) => {
+      const res = await fetch("/api/categories", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug, ...patch }),
+      });
+      const data = await res.json().catch(() => ({ ok: false }));
+      if (res.ok && data.ok && Array.isArray(data.categories)) {
+        setCategories(data.categories);
+        showToast("Category updated!");
+      }
+    },
+    [showToast]
+  );
+
+  const deleteCategory = useCallback(
+    async (slug: string) => {
+      const res = await fetch("/api/categories", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug }),
+      });
+      const data = await res.json().catch(() => ({ ok: false }));
+      if (res.ok && data.ok && Array.isArray(data.categories)) {
+        setCategories(data.categories);
+        showToast("Category deleted.");
+      }
+    },
+    [showToast]
+  );
+
   const addSubcategory = useCallback(
     async (categorySlug: string, name: string) => {
       const cleaned = name.trim();
@@ -1064,6 +1143,9 @@ export function StoreProvider({
         dbHealth,
         refreshFromServer,
         categories,
+        addCategory,
+        updateCategory,
+        deleteCategory,
         addSubcategory,
         removeSubcategory,
         products,

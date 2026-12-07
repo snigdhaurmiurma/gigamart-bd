@@ -5,6 +5,7 @@ export interface Category {
   icon: string;
   subcategories: string[];
   accentColor: string;
+  image?: string;
 }
 
 export interface Brand {

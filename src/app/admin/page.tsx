@@ -36,16 +36,44 @@ import {
   RefreshCw,
   Share2,
   AlertTriangle,
+  Upload,
 } from "lucide-react";
 import {
   COUPONS,
   OrderStatus,
   Product,
   formatBDT,
+  getCategoryImage,
 } from "@/data/catalog";
 import { useStore } from "@/context/StoreContext";
 import AdminAuthGate, { IntegrationStatus } from "@/components/AdminAuthGate";
 import AdminProductModal from "@/components/AdminProductModal";
+
+async function compressCategoryPhoto(file: File, maxDim = 420): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onerror = () => resolve(String(reader.result || ""));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(String(reader.result || ""));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 const STATUS_OPTIONS: OrderStatus[] = [
   "Pending",
@@ -75,6 +103,9 @@ function AdminDashboardInner({
     dbHealth,
     refreshFromServer,
     categories,
+    addCategory,
+    updateCategory,
+    deleteCategory,
     addSubcategory,
     removeSubcategory,
     products,
@@ -121,6 +152,16 @@ function AdminDashboardInner({
     "orders" | "customers" | "products" | "subcategories" | "messages" | "settings"
   >("orders");
   const [newSubcatBySlug, setNewSubcatBySlug] = useState<Record<string, string>>({});
+
+  // New Category Creation Form State
+  const [newCatName, setNewCatName] = useState("");
+  const [newCatBnName, setNewCatBnName] = useState("");
+  const [newCatSubs, setNewCatSubs] = useState("");
+  const [newCatImage, setNewCatImage] = useState("");
+  const [newCatColor, setNewCatColor] = useState("#f85606");
+  const [creatingCat, setCreatingCat] = useState(false);
+  const [catFormError, setCatFormError] = useState<string | null>(null);
+  const [confirmDeleteCatSlug, setConfirmDeleteCatSlug] = useState<string | null>(null);
 
   // Product Manager Filters & Modal State
   const [prodSearch, setProdSearch] = useState("");
@@ -415,7 +456,7 @@ function AdminDashboardInner({
           className={activeTab === "subcategories" ? "btn-primary" : "btn-outline"}
           onClick={() => setActiveTab("subcategories")}
         >
-          <Layers size={15} /> Subcategories ({categories.reduce((s, c) => s + c.subcategories.length, 0)})
+          <Layers size={15} /> Categories &amp; Subcategories ({categories.length})
         </button>
         <button
           type="button"
@@ -717,36 +758,290 @@ function AdminDashboardInner({
         </div>
       )}
 
-      {/* ==================== TAB: SUBCATEGORIES MANAGER ==================== */}
+      {/* ==================== TAB: CATEGORIES & SUBCATEGORIES MANAGER ==================== */}
       {activeTab === "subcategories" && (
         <div className="panel-card">
-          <div style={{ marginBottom: "14px" }}>
+          <div style={{ marginBottom: "16px" }}>
             <h2 style={{ margin: "0 0 4px" }}>
               Categories &amp; Subcategories Manager ({categories.length} Categories)
             </h2>
             <p style={{ margin: 0, fontSize: "12.5px", color: "#64748b" }}>
-              Add or remove subcategories for any existing category. Changes sync immediately to the Homepage sidebar menu, Category filter bar, and Product Editor.
+              Create brand-new categories with custom pictures, update category photos, or manage subcategories. All changes save to your live database and appear immediately across the Homepage, Filter Sidebar &amp; Product Editor.
             </p>
           </div>
 
+          {/* ADD NEW CATEGORY FORM */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setCatFormError(null);
+              if (!newCatName.trim()) {
+                setCatFormError("Please enter a Category Name (English).");
+                return;
+              }
+              setCreatingCat(true);
+              const parsedSubs = newCatSubs
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean);
+              const res = await addCategory({
+                name: newCatName.trim(),
+                bnName: newCatBnName.trim() || undefined,
+                accentColor: newCatColor,
+                image: newCatImage.trim() || undefined,
+                subcategories: parsedSubs.length > 0 ? parsedSubs : undefined,
+              });
+              setCreatingCat(false);
+              if (!res.ok) {
+                setCatFormError(res.error || "Unable to create category.");
+                return;
+              }
+              setNewCatName("");
+              setNewCatBnName("");
+              setNewCatSubs("");
+              setNewCatImage("");
+              setNewCatColor("#f85606");
+            }}
+            style={{
+              background: "linear-gradient(135deg, #fff8f3 0%, #f4fbf7 100%)",
+              border: "1.5px solid #fed7aa",
+              borderRadius: "12px",
+              padding: "16px",
+              marginBottom: "20px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "12px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+              <strong style={{ fontSize: "15px", color: "#0f172a", display: "inline-flex", alignItems: "center", gap: "7px" }}>
+                <Plus size={17} color="#f85606" /> Add New Category
+              </strong>
+              <span style={{ fontSize: "11.5px", color: "#64748b" }}>
+                Instantly appears in Homepage Categories, Filter Sidebar &amp; Add Product dropdown
+              </span>
+            </div>
+
+            {catFormError && (
+              <div style={{ fontSize: "12.5px", color: "#dc2626", fontWeight: 600 }}>
+                {catFormError}
+              </div>
+            )}
+
+            <div className="form-grid-2">
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="new-cat-name">Category Name (English) *</label>
+                <input
+                  id="new-cat-name"
+                  type="text"
+                  required
+                  className="input-field"
+                  placeholder="e.g. Kitchen & Dining, Watches & Jewelry"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="new-cat-bn">Category Name (Bangla — Optional)</label>
+                <input
+                  id="new-cat-bn"
+                  type="text"
+                  className="input-field bn"
+                  placeholder="যেমন: কিচেন ও ডাইনিং"
+                  value={newCatBnName}
+                  onChange={(e) => setNewCatBnName(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="form-grid-2">
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="new-cat-subs">Initial Subcategories (Comma-separated, Optional)</label>
+                <input
+                  id="new-cat-subs"
+                  type="text"
+                  className="input-field"
+                  placeholder="e.g. Thermo Flasks, Water Bottles, Coffee Mugs"
+                  value={newCatSubs}
+                  onChange={(e) => setNewCatSubs(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="new-cat-img">Category Picture (Upload or Image URL)</label>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                  <input
+                    id="new-cat-img"
+                    type="text"
+                    className="input-field"
+                    style={{ flex: 1 }}
+                    placeholder="Paste image URL or upload →"
+                    value={newCatImage}
+                    onChange={(e) => setNewCatImage(e.target.value)}
+                  />
+                  <label
+                    className="btn-outline"
+                    style={{ padding: "8px 11px", fontSize: "12px", cursor: "pointer", whiteSpace: "nowrap" }}
+                  >
+                    <Upload size={13} /> Upload
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: "none" }}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const dataUrl = await compressCategoryPhoto(file);
+                          setNewCatImage(dataUrl);
+                        } catch {
+                          setCatFormError("Could not read image file.");
+                        }
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12.5px", fontWeight: 600, color: "#334155" }}>
+                  Accent Color:
+                  <input
+                    type="color"
+                    value={newCatColor}
+                    onChange={(e) => setNewCatColor(e.target.value)}
+                    style={{ width: "30px", height: "26px", border: "1px solid #cbd5e1", borderRadius: "5px", cursor: "pointer" }}
+                  />
+                </label>
+                {newCatImage && (
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                    <img
+                      src={newCatImage}
+                      alt="New category preview"
+                      style={{ width: "38px", height: "38px", objectFit: "cover", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      style={{ padding: "3px 8px", fontSize: "11px" }}
+                      onClick={() => setNewCatImage("")}
+                    >
+                      Clear Photo
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                id="admin-create-category-btn"
+                className="btn-green"
+                style={{ padding: "10px 20px", fontSize: "13.5px" }}
+                disabled={creatingCat}
+              >
+                <Plus size={15} /> {creatingCat ? "Creating Category..." : "Create Category"}
+              </button>
+            </div>
+          </form>
+
+          {/* EXISTING CATEGORIES & SUBCATEGORIES GRID */}
           <div className="admin-subcat-grid">
             {categories.map((cat) => {
               const catProdCount = products.filter((p) => p.categorySlug === cat.slug).length;
               const inputVal = newSubcatBySlug[cat.slug] || "";
+              const sampleProd = products.find((p) => p.categorySlug === cat.slug);
+              const thumbSrc = cat.image || getCategoryImage(cat.slug, sampleProd?.image);
+
               return (
                 <div key={cat.slug} className="admin-subcat-card">
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: "14px", color: "#0f172a" }}>
-                        {cat.name}
-                      </div>
-                      <div className="bn" style={{ fontSize: "11.5px", color: "#64748b" }}>
-                        {cat.bnName}
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                      <img
+                        src={thumbSrc}
+                        alt={cat.name}
+                        style={{
+                          width: "48px",
+                          height: "48px",
+                          borderRadius: "8px",
+                          objectFit: "cover",
+                          border: "1px solid #e2e8f0",
+                          flexShrink: 0,
+                          background: "#ffffff",
+                        }}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: "14px", color: "#0f172a" }}>
+                          {cat.name}
+                        </div>
+                        <div className="bn" style={{ fontSize: "11.5px", color: "#64748b" }}>
+                          {cat.bnName}
+                        </div>
                       </div>
                     </div>
-                    <span className="status-pill status-Confirmed">
-                      {catProdCount} products
-                    </span>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: "5px", flexShrink: 0 }}>
+                      <span className="status-pill status-Confirmed">
+                        {catProdCount} products
+                      </span>
+
+                      <label
+                        className="btn-outline"
+                        title="Change category picture"
+                        style={{ padding: "4px 7px", fontSize: "11px", cursor: "pointer" }}
+                      >
+                        <Upload size={11} /> Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          style={{ display: "none" }}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            try {
+                              const dataUrl = await compressCategoryPhoto(file);
+                              await updateCategory(cat.slug, { image: dataUrl });
+                            } catch {}
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+
+                      {confirmDeleteCatSlug === cat.slug ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-danger-soft"
+                            style={{ background: "#dc2626", color: "#fff", padding: "4px 8px", fontSize: "11px" }}
+                            onClick={async () => {
+                              await deleteCategory(cat.slug);
+                              setConfirmDeleteCatSlug(null);
+                            }}
+                          >
+                            Confirm?
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-outline"
+                            style={{ padding: "4px 7px", fontSize: "11px" }}
+                            onClick={() => setConfirmDeleteCatSlug(null)}
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn-danger-soft"
+                          title={`Delete ${cat.name}`}
+                          onClick={() => setConfirmDeleteCatSlug(cat.slug)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
@@ -769,7 +1064,7 @@ function AdminDashboardInner({
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (!inputVal.trim()) return;
-                      addSubcategory(cat.slug, inputVal);
+                      void addSubcategory(cat.slug, inputVal);
                       setNewSubcatBySlug((prev) => ({ ...prev, [cat.slug]: "" }));
                     }}
                     style={{ display: "flex", gap: "6px", marginTop: "auto" }}

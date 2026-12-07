@@ -45,7 +45,7 @@ export default function HomePage() {
                 >
                   <div className="daraz-cat-thumb">
                     <img
-                      src={getCategoryImage(cat.slug, sample?.image)}
+                      src={cat.image || getCategoryImage(cat.slug, sample?.image)}
                       alt={cat.name}
                       loading="lazy"
                     />
